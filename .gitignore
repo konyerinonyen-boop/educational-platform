@@ -1,0 +1,24 @@
+# Laravel secrets and generated files
+educational-api/.env
+educational-api/.env.*
+!educational-api/.env.example
+educational-api/vendor/
+educational-api/node_modules/
+educational-api/storage/*.key
+
+# Flutter generated files
+educational_mobile/.dart_tool/
+educational_mobile/.flutter-plugins
+educational_mobile/.flutter-plugins-dependencies
+educational_mobile/build/
+educational_mobile/.packages
+educational_mobile/.metadata
+educational_mobile/android/local.properties
+
+# IDE files
+.vscode/
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db
