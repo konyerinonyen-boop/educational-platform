@@ -4,6 +4,7 @@ namespace App\Services\Authentication;
 
 use App\Models\User;
 use App\Repositories\Contracts\UserRepositoryInterface;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -27,7 +28,7 @@ class AuthenticationService
                 'last_name' => $lastName,
                 'email' => $attributes['email'],
                 'phone' => $attributes['phone'] ?? null,
-                'password' => Hash::make($attributes['password']),
+                'password' => $attributes['password'],
             ]);
 
             $this->users->createStudentProfile($user);
@@ -51,7 +52,7 @@ class AuthenticationService
         }
 
         if ($user->status !== 'active') {
-            throw new AuthenticationException('This account is not active.');
+            throw new AuthorizationException('This account is not active.');
         }
 
         return $this->users->findWithAuthenticationRelations($user->getKey()) ?? $user;
@@ -81,5 +82,20 @@ class AuthenticationService
         $user->sendEmailVerificationNotification();
 
         return true;
+    }
+
+    public function verifyEmail(int $id, string $hash): ?User
+    {
+        $user = $this->users->findById($id);
+
+        if ($user === null || ! hash_equals(sha1($user->getEmailForVerification()), $hash)) {
+            return null;
+        }
+
+        if (! $user->hasVerifiedEmail()) {
+            $user->markEmailAsVerified();
+        }
+
+        return $this->getAuthenticatedUser($user);
     }
 }

@@ -85,12 +85,16 @@ class AuthApiTest extends TestCase
         $this->postJson('/api/v1/auth/register', $this->registrationPayload([
             'role' => 'platform_admin',
             'roles' => ['platform_admin', 'tutorial_owner', 'tutorial_staff'],
+            'email_verified_at' => now()->toISOString(),
+            'phone_verified_at' => now()->toISOString(),
         ]))->assertCreated();
 
         $user = User::query()->where('email', 'ada@example.com')->firstOrFail();
 
         $this->assertTrue($user->hasRole('student'));
         $this->assertFalse($user->hasAnyRole(['platform_admin', 'tutorial_owner', 'tutorial_staff']));
+        $this->assertNull($user->email_verified_at);
+        $this->assertNull($user->phone_verified_at);
     }
 
     public function test_login_returns_a_sanctum_token_for_valid_credentials(): void
@@ -204,6 +208,21 @@ class AuthApiTest extends TestCase
             ->assertJsonPath('success', true);
 
         $this->assertNotNull($user->fresh()->email_verified_at);
+    }
+
+    public function test_verification_rejects_a_tampered_signed_link(): void
+    {
+        $user = User::factory()->unverified()->create();
+        $emailHash = sha1($user->getEmailForVerification());
+        $url = URL::temporarySignedRoute('verification.verify', now()->addMinutes(30), [
+            'id' => $user->id,
+            'hash' => $emailHash,
+        ]);
+        $tamperedUrl = str_replace($emailHash, str_repeat('0', 40), $url);
+
+        $this->getJson($tamperedUrl)->assertForbidden();
+
+        $this->assertNull($user->fresh()->email_verified_at);
     }
 
     public function test_verification_notification_requires_authentication_and_sends_notification(): void

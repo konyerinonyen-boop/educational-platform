@@ -7,36 +7,19 @@ use App\Http\Requests\Api\V1\LoginRequest;
 use App\Http\Requests\Api\V1\RegisterRequest;
 use App\Http\Resources\Api\V1\UserResource;
 use App\Models\User;
+use App\Services\Authentication\AuthenticationService;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
-use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
 {
+    public function __construct(private readonly AuthenticationService $authentication) {}
+
     public function register(RegisterRequest $request): JsonResponse
     {
-        $attributes = $request->validated();
-
-        $user = DB::transaction(function () use ($attributes): User {
-            $user = User::create([
-                'first_name' => $attributes['first_name'],
-                'last_name' => $attributes['last_name'],
-                'name' => trim($attributes['first_name'].' '.$attributes['last_name']),
-                'email' => $attributes['email'],
-                'phone' => $attributes['phone'] ?? null,
-                'password' => $attributes['password'],
-            ]);
-
-            $user->studentProfile()->create();
-            $user->assignRole('student');
-
-            return $user;
-        });
-
-        $user->sendEmailVerificationNotification();
-        $user->load(['roles', 'studentProfile']);
+        $user = $this->authentication->register($request->validated());
 
         return $this->jsonResponse(true, 'Registration successful. Please verify your email address.', [
             'user' => UserResource::make($user)->resolve($request),
@@ -46,18 +29,16 @@ class AuthController extends Controller
     public function login(LoginRequest $request): JsonResponse
     {
         $attributes = $request->validated();
-        $user = User::query()->where('email', $attributes['email'])->first();
 
-        if (! $user || ! is_string($user->password) || ! Hash::check($attributes['password'], $user->password)) {
-            return $this->jsonResponse(false, 'The provided credentials are incorrect.', null, 401);
+        try {
+            $user = $this->authentication->authenticate($attributes['email'], $attributes['password']);
+        } catch (AuthenticationException $exception) {
+            return $this->jsonResponse(false, $exception->getMessage(), null, 401);
+        } catch (AuthorizationException $exception) {
+            return $this->jsonResponse(false, $exception->getMessage(), null, 403);
         }
 
-        if ($user->status !== 'active') {
-            return $this->jsonResponse(false, 'This account is not active.', null, 403);
-        }
-
-        $token = $user->createToken('auth-token')->plainTextToken;
-        $user->load(['roles', 'studentProfile', 'teacherProfile']);
+        $token = $this->authentication->issueToken($user)->plainTextToken;
 
         return $this->jsonResponse(true, 'Login successful.', [
             'user' => UserResource::make($user)->resolve($request),
@@ -67,11 +48,9 @@ class AuthController extends Controller
 
     public function logout(Request $request): JsonResponse
     {
-        $currentAccessToken = $request->user()?->currentAccessToken();
-
-        if ($currentAccessToken instanceof PersonalAccessToken) {
-            $currentAccessToken->delete();
-        }
+        /** @var User $user */
+        $user = $request->user();
+        $this->authentication->revokeCurrentToken($user);
 
         return $this->jsonResponse(true, 'Logout successful.', null);
     }
@@ -80,7 +59,7 @@ class AuthController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $user->load(['roles', 'studentProfile', 'teacherProfile']);
+        $user = $this->authentication->getAuthenticatedUser($user);
 
         return $this->jsonResponse(true, 'Authenticated user retrieved successfully.', [
             'user' => UserResource::make($user)->resolve($request),
@@ -92,29 +71,19 @@ class AuthController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        if ($user->hasVerifiedEmail()) {
+        if (! $this->authentication->sendVerificationNotification($user)) {
             return $this->jsonResponse(true, 'Email address is already verified.', null);
         }
-
-        $user->sendEmailVerificationNotification();
 
         return $this->jsonResponse(true, 'Verification email sent.', null, 202);
     }
 
     public function verifyEmail(int $id, string $hash): JsonResponse
     {
-        $user = User::query()->find($id);
+        $user = $this->authentication->verifyEmail($id, $hash);
 
-        if (! $user) {
-            return $this->jsonResponse(false, 'Verification link is invalid.', null, 404);
-        }
-
-        if (! hash_equals(sha1($user->getEmailForVerification()), $hash)) {
+        if ($user === null) {
             return $this->jsonResponse(false, 'Verification link is invalid.', null, 403);
-        }
-
-        if (! $user->hasVerifiedEmail()) {
-            $user->markEmailAsVerified();
         }
 
         return $this->jsonResponse(true, 'Email address verified successfully.', null);
