@@ -5,44 +5,158 @@ namespace App\Services\Authentication;
 use App\Exceptions\Authentication\InactiveAccountException;
 use App\Exceptions\Authentication\InvalidCredentialsException;
 use App\Exceptions\Authentication\InvalidVerificationLinkException;
+use App\Models\Tutorial;
+use App\Models\TutorialInvitation;
+use App\Models\TutorialMembership;
 use App\Models\User;
 use App\Repositories\Contracts\UserRepositoryInterface;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\NewAccessToken;
 use LogicException;
 
 class AuthenticationService
 {
-    public function __construct(private readonly UserRepositoryInterface $users) {}
+    public function __construct(private readonly UserRepositoryInterface $users)
+    {
+    }
 
-    /** @param array{first_name: string, last_name: string, email: string, password: string, phone?: string|null} $attributes */
+    /**
+     * @param array<string, mixed> $attributes
+     */
     public function register(array $attributes): User
     {
-        $firstName = $attributes['first_name'];
-        $lastName = $attributes['last_name'];
+        $role = (string) ($attributes['account_type'] ?? 'student');
 
-        $user = DB::transaction(function () use ($attributes, $firstName, $lastName): User {
-            $user = $this->users->create([
-                'name' => trim($firstName.' '.$lastName),
-                'first_name' => $firstName,
-                'last_name' => $lastName,
-                'email' => $attributes['email'],
-                'phone' => $attributes['phone'] ?? null,
-                'password' => Hash::make($attributes['password']),
+        if (! in_array($role, ['student', 'teacher', 'tutorial_owner'], true)) {
+            throw ValidationException::withMessages([
+                'account_type' => 'Choose student, teacher or tutorial owner.',
             ]);
+        }
 
-            $this->users->createStudentProfile($user);
-            $user->assignRole('student');
-
-            return $this->users->findWithAuthenticationRelations($user->getKey())
-                ?? throw new LogicException('The newly registered user could not be reloaded.');
-        });
+        $user = DB::transaction(fn (): User => $this->createAccount($attributes, $role));
 
         $this->sendVerificationNotification($user);
 
-        return $user;
+        return $this->getAuthenticatedUser($user);
+    }
+
+    /**
+     * Create a new account using a tutorial invitation's role.
+     *
+     * @param array<string, mixed> $attributes
+     */
+    public function registerFromInvitation(array $attributes, TutorialInvitation $invitation): User
+    {
+        $user = DB::transaction(fn (): User => $this->createAccount(
+            $attributes,
+            $invitation->role,
+            $invitation->tutorial_id,
+            $invitation->invited_by,
+        ));
+
+        DB::afterCommit(fn () => $this->sendVerificationNotification($user));
+
+        return $this->getAuthenticatedUser($user);
+    }
+
+    /**
+     * @param array<string, mixed> $attributes
+     */
+    private function createAccount(
+        array $attributes,
+        string $accountRole,
+        ?int $tutorialId = null,
+        ?int $invitedBy = null,
+    ): User {
+        $firstName = (string) $attributes['first_name'];
+        $lastName = (string) $attributes['last_name'];
+
+        $user = $this->users->create([
+            'name' => trim($firstName.' '.$lastName),
+            'first_name' => $firstName,
+            'last_name' => $lastName,
+            'email' => (string) $attributes['email'],
+            'phone' => $attributes['phone'] ?? null,
+            'password' => Hash::make((string) $attributes['password']),
+        ]);
+
+        $globalRole = $this->globalRoleFor($accountRole);
+        $user->assignRole($globalRole);
+
+        if ($accountRole === 'student') {
+            $profile = $this->users->createStudentProfile($user);
+            $profile->fill([
+                'date_of_birth' => $attributes['date_of_birth'] ?? null,
+                'school_name' => $attributes['school_name'] ?? null,
+                'education_level' => $attributes['education_level'] ?? null,
+            ])->save();
+        }
+
+        if ($accountRole === 'teacher') {
+            $user->teacherProfile()->create([
+                'bio' => $attributes['bio'] ?? null,
+                'qualification' => $attributes['qualification'] ?? null,
+                'years_experience' => $attributes['years_experience'] ?? null,
+                'subjects' => $attributes['subjects'] ?? null,
+            ]);
+        }
+
+        if ($accountRole === 'tutorial_owner') {
+            $tutorialName = trim((string) ($attributes['tutorial_name'] ?? ''));
+
+            if ($tutorialName === '') {
+                throw ValidationException::withMessages([
+                    'tutorial_name' => 'Enter the name of your tutorial centre.',
+                ]);
+            }
+
+            $tutorial = Tutorial::query()->create([
+                'owner_user_id' => $user->getKey(),
+                'name' => $tutorialName,
+                'slug' => Str::slug($tutorialName).'-'.Str::lower(Str::random(6)),
+                'contact_email' => $user->email,
+                'contact_phone' => $user->phone,
+                'status' => 'active',
+            ]);
+
+            $tutorial->memberships()->create([
+                'user_id' => $user->getKey(),
+                'role' => 'owner',
+                'status' => 'active',
+                'joined_at' => now(),
+            ]);
+        }
+
+        if ($tutorialId !== null) {
+            TutorialMembership::query()->create([
+                'tutorial_id' => $tutorialId,
+                'user_id' => $user->getKey(),
+                'role' => $accountRole,
+                'status' => 'active',
+                'invited_by' => $invitedBy,
+                'joined_at' => now(),
+            ]);
+        }
+
+        return $this->users->findWithAuthenticationRelations($user->getKey())
+            ?? throw new LogicException('The newly registered user could not be reloaded.');
+    }
+
+    private function globalRoleFor(string $accountRole): string
+    {
+        return match ($accountRole) {
+            'student' => 'student',
+            'teacher' => 'teacher',
+            'tutorial_owner' => 'tutorial_owner',
+            'staff' => 'tutorial_staff',
+            default => throw ValidationException::withMessages([
+                'account_type' => 'The selected account type is not supported.',
+            ]),
+        };
     }
 
     public function authenticate(string $email, string $password): User

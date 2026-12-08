@@ -20,18 +20,11 @@ use Spatie\Permission\Traits\HasRoles;
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail
 {
-    /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, HasRoles, Notifiable;
-
     use MustVerifyEmailTrait;
 
     protected string $guard_name = 'web';
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
     protected function casts(): array
     {
         return [
@@ -41,11 +34,6 @@ class User extends Authenticatable implements MustVerifyEmail
         ];
     }
 
-    /**
-     * Get the user's full name, falling back to the legacy name column.
-     *
-     * @return Attribute<string, never>
-     */
     protected function fullName(): Attribute
     {
         return Attribute::get(fn (): string => implode(' ', array_filter([
@@ -67,5 +55,20 @@ class User extends Authenticatable implements MustVerifyEmail
     public function socialAccounts(): HasMany
     {
         return $this->hasMany(SocialAccount::class);
+    }
+
+    public function tutorialMemberships(): HasMany
+    {
+        return $this->hasMany(TutorialMembership::class);
+    }
+
+    public function ownedTutorials(): HasMany
+    {
+        return $this->hasMany(Tutorial::class, 'owner_user_id');
+    }
+
+    public function sentTutorialInvitations(): HasMany
+    {
+        return $this->hasMany(TutorialInvitation::class, 'invited_by');
     }
 }

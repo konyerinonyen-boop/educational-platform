@@ -1,30 +1,117 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
-
+import 'package:educational_mobile/design_system/app_theme.dart';
+import 'package:educational_mobile/design_system/tokens/app_colors.dart';
+import 'package:educational_mobile/design_system/widgets/app_adaptive_scaffold.dart';
+import 'package:educational_mobile/design_system/widgets/app_status_badge.dart';
+import 'package:educational_mobile/design_system/widgets/app_text_field.dart';
 import 'package:educational_mobile/main.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
+  test('light and dark themes share the brand primary color', () {
+    expect(AppTheme.light.colorScheme.primary, AppColors.primary);
+    expect(AppTheme.dark.colorScheme.primary, AppColors.primary);
+    expect(AppTheme.light.brightness, Brightness.light);
+    expect(AppTheme.dark.brightness, Brightness.dark);
+  });
+
+  testWidgets('design system preview renders and can switch themes', (
+    tester,
+  ) async {
     await tester.pumpWidget(const MyApp());
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('A consistent foundation'), findsOneWidget);
+    expect(find.text('Brand palette'), findsOneWidget);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    await tester.tap(find.byTooltip('Use dark theme'));
+    await tester.pumpAndSettle();
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.byTooltip('Use light theme'), findsOneWidget);
+  });
+
+  testWidgets('adaptive scaffold uses bottom navigation on narrow screens', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(_navigationHarness());
+
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(NavigationRail), findsNothing);
+  });
+
+  testWidgets('adaptive scaffold uses a rail on desktop widths', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(_navigationHarness());
+
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+  });
+
+  testWidgets('password text field can reveal and conceal its value', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(body: AppTextField(label: 'Password', isPassword: true)),
+      ),
+    );
+
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).obscureText,
+      isTrue,
+    );
+
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).obscureText,
+      isFalse,
+    );
+  });
+
+  testWidgets('status badges expose their label to accessibility', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: AppStatusBadge(label: 'Completed', tone: AppStatusTone.success),
+        ),
+      ),
+    );
+
+    expect(find.bySemanticsLabel('Completed'), findsOneWidget);
   });
 }
+
+Widget _navigationHarness() {
+  const List<NavigationDestination> destinations = [
+    NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
+    NavigationDestination(icon: Icon(Icons.person_outline), label: 'Profile'),
+  ];
+
+  return MaterialApp(
+    theme: AppTheme.light,
+    home: const AppAdaptiveScaffold(
+      destinations: destinations,
+      selectedIndex: 0,
+      onDestinationSelected: _ignoreDestination,
+      body: Center(child: Text('Responsive content')),
+    ),
+  );
+}
+
+void _ignoreDestination(int index) {}
