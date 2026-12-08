@@ -2,14 +2,15 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Exceptions\Authentication\InactiveAccountException;
+use App\Exceptions\Authentication\InvalidCredentialsException;
+use App\Exceptions\Authentication\InvalidVerificationLinkException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\LoginRequest;
 use App\Http\Requests\Api\V1\RegisterRequest;
 use App\Http\Resources\Api\V1\UserResource;
 use App\Models\User;
 use App\Services\Authentication\AuthenticationService;
-use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -32,9 +33,9 @@ class AuthController extends Controller
 
         try {
             $user = $this->authentication->authenticate($attributes['email'], $attributes['password']);
-        } catch (AuthenticationException $exception) {
+        } catch (InvalidCredentialsException $exception) {
             return $this->jsonResponse(false, $exception->getMessage(), null, 401);
-        } catch (AuthorizationException $exception) {
+        } catch (InactiveAccountException $exception) {
             return $this->jsonResponse(false, $exception->getMessage(), null, 403);
         }
 
@@ -80,10 +81,10 @@ class AuthController extends Controller
 
     public function verifyEmail(int $id, string $hash): JsonResponse
     {
-        $user = $this->authentication->verifyEmail($id, $hash);
-
-        if ($user === null) {
-            return $this->jsonResponse(false, 'Verification link is invalid.', null, 403);
+        try {
+            $this->authentication->verifyEmail($id, $hash);
+        } catch (InvalidVerificationLinkException $exception) {
+            return $this->jsonResponse(false, $exception->getMessage(), null, 403);
         }
 
         return $this->jsonResponse(true, 'Email address verified successfully.', null);

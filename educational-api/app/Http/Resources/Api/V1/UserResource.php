@@ -29,8 +29,8 @@ class UserResource extends JsonResource
             'email_verified_at' => $this->email_verified_at?->toISOString(),
             'phone_verified_at' => $this->phone_verified_at?->toISOString(),
             'roles' => $this->whenLoaded('roles', fn () => $this->roles->pluck('name')->values()),
-            'student_profile' => $this->whenLoaded('studentProfile'),
-            'teacher_profile' => $this->whenLoaded('teacherProfile'),
+            'student_profile' => StudentProfileResource::make($this->whenLoaded('studentProfile')),
+            'teacher_profile' => TeacherProfileResource::make($this->whenLoaded('teacherProfile')),
         ];
     }
 }

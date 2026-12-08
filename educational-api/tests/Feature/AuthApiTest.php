@@ -3,12 +3,15 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use Database\Seeders\RoleSeeder;
+use App\Repositories\Contracts\UserRepositoryInterface;
+use Illuminate\Auth\Events\Verified;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class AuthApiTest extends TestCase
@@ -19,7 +22,7 @@ class AuthApiTest extends TestCase
     {
         parent::setUp();
 
-        $this->seed(RoleSeeder::class);
+        $this->seed();
     }
 
     public function test_registration_creates_user_and_student_profile_and_sends_verification(): void
@@ -80,6 +83,38 @@ class AuthApiTest extends TestCase
             ->assertJsonValidationErrors('phone');
     }
 
+    public function test_registration_rolls_back_if_student_role_assignment_fails(): void
+    {
+        Role::query()
+            ->where('name', 'student')
+            ->where('guard_name', 'web')
+            ->delete();
+
+        $this->postJson('/api/v1/auth/register', $this->registrationPayload())
+            ->assertServerError();
+
+        $this->assertDatabaseMissing('users', ['email' => 'ada@example.com']);
+        $this->assertDatabaseCount('student_profiles', 0);
+    }
+
+    public function test_registration_rolls_back_if_student_profile_creation_fails(): void
+    {
+        $repository = \Mockery::mock(UserRepositoryInterface::class);
+        $repository->shouldReceive('create')
+            ->once()
+            ->andReturnUsing(fn (array $attributes): User => User::query()->create($attributes));
+        $repository->shouldReceive('createStudentProfile')
+            ->once()
+            ->andThrow(new \RuntimeException('Profile creation failed.'));
+        $this->app->instance(UserRepositoryInterface::class, $repository);
+
+        $this->postJson('/api/v1/auth/register', $this->registrationPayload())
+            ->assertServerError();
+
+        $this->assertDatabaseMissing('users', ['email' => 'ada@example.com']);
+        $this->assertDatabaseCount('student_profiles', 0);
+    }
+
     public function test_registration_cannot_assign_a_privileged_role(): void
     {
         $this->postJson('/api/v1/auth/register', $this->registrationPayload([
@@ -130,6 +165,18 @@ class AuthApiTest extends TestCase
         $this->postJson('/api/v1/auth/login', [
             'email' => 'ada@example.com',
             'password' => 'incorrect-password',
+        ])
+            ->assertUnauthorized()
+            ->assertJsonPath('success', false);
+
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_login_rejects_unknown_email_without_issuing_tokens(): void
+    {
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'missing@example.com',
+            'password' => 'JambPlatform#2026',
         ])
             ->assertUnauthorized()
             ->assertJsonPath('success', false);
@@ -192,11 +239,37 @@ class AuthApiTest extends TestCase
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.user.roles.0', 'student')
             ->assertJsonPath('data.user.student_profile.school_name', 'JAMB College')
+            ->assertJsonMissingPath('data.user.student_profile.user_id')
+            ->assertJsonMissingPath('data.user.student_profile.created_at')
             ->assertJsonMissingPath('data.user.password');
+    }
+
+    public function test_authenticated_me_uses_allowlisted_teacher_profile_fields(): void
+    {
+        $user = User::factory()->create();
+        $user->teacherProfile()->create([
+            'bio' => 'Experienced mathematics teacher.',
+            'qualification' => 'B.Ed Mathematics',
+            'years_experience' => 8,
+            'subjects' => ['Mathematics', 'Physics'],
+            'is_verified' => true,
+        ]);
+        $token = $user->createToken('test')->plainTextToken;
+
+        $this->withToken($token)
+            ->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.user.teacher_profile.bio', 'Experienced mathematics teacher.')
+            ->assertJsonPath('data.user.teacher_profile.subjects.0', 'Mathematics')
+            ->assertJsonPath('data.user.teacher_profile.is_verified', true)
+            ->assertJsonMissingPath('data.user.teacher_profile.user_id')
+            ->assertJsonMissingPath('data.user.teacher_profile.created_at');
     }
 
     public function test_signed_verification_link_marks_email_verified(): void
     {
+        Event::fake([Verified::class]);
+
         $user = User::factory()->unverified()->create();
         $url = URL::temporarySignedRoute('verification.verify', now()->addMinutes(30), [
             'id' => $user->id,
@@ -207,7 +280,12 @@ class AuthApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('success', true);
 
+        $this->getJson($url)
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
         $this->assertNotNull($user->fresh()->email_verified_at);
+        Event::assertDispatchedTimes(Verified::class, 1);
     }
 
     public function test_verification_rejects_a_tampered_signed_link(): void

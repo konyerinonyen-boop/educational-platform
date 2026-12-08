@@ -2,10 +2,12 @@
 
 namespace App\Services\Authentication;
 
+use App\Exceptions\Authentication\InactiveAccountException;
+use App\Exceptions\Authentication\InvalidCredentialsException;
+use App\Exceptions\Authentication\InvalidVerificationLinkException;
 use App\Models\User;
 use App\Repositories\Contracts\UserRepositoryInterface;
-use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Auth\AuthenticationException;
+use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\NewAccessToken;
@@ -28,11 +30,11 @@ class AuthenticationService
                 'last_name' => $lastName,
                 'email' => $attributes['email'],
                 'phone' => $attributes['phone'] ?? null,
-                'password' => $attributes['password'],
+                'password' => Hash::make($attributes['password']),
             ]);
 
             $this->users->createStudentProfile($user);
-            $this->users->assignStudentRole($user);
+            $user->assignRole('student');
 
             return $this->users->findWithAuthenticationRelations($user->getKey())
                 ?? throw new LogicException('The newly registered user could not be reloaded.');
@@ -48,11 +50,11 @@ class AuthenticationService
         $user = $this->users->findByEmail($email);
 
         if ($user === null || ! is_string($user->password) || ! Hash::check($password, $user->password)) {
-            throw new AuthenticationException('The provided credentials are incorrect.');
+            throw new InvalidCredentialsException('The provided credentials are incorrect.');
         }
 
         if ($user->status !== 'active') {
-            throw new AuthorizationException('This account is not active.');
+            throw new InactiveAccountException('This account is not active.');
         }
 
         return $this->users->findWithAuthenticationRelations($user->getKey()) ?? $user;
@@ -84,16 +86,17 @@ class AuthenticationService
         return true;
     }
 
-    public function verifyEmail(int $id, string $hash): ?User
+    public function verifyEmail(int $id, string $hash): User
     {
         $user = $this->users->findById($id);
 
         if ($user === null || ! hash_equals(sha1($user->getEmailForVerification()), $hash)) {
-            return null;
+            throw new InvalidVerificationLinkException('The verification link is invalid.');
         }
 
-        if (! $user->hasVerifiedEmail()) {
-            $user->markEmailAsVerified();
+        if ($this->users->markEmailVerifiedIfUnverified($user)) {
+            $user->forceFill(['email_verified_at' => now()]);
+            event(new Verified($user));
         }
 
         return $this->getAuthenticatedUser($user);
