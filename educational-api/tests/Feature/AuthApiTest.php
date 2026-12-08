@@ -1,0 +1,238 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Database\Seeders\RoleSeeder;
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\URL;
+use Tests\TestCase;
+
+class AuthApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RoleSeeder::class);
+    }
+
+    public function test_registration_creates_user_and_student_profile_and_sends_verification(): void
+    {
+        Notification::fake();
+
+        $response = $this->postJson('/api/v1/auth/register', $this->registrationPayload());
+
+        $response
+            ->assertCreated()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.user.name', 'Ada Lovelace')
+            ->assertJsonMissingPath('data.user.password')
+            ->assertJsonStructure([
+                'success',
+                'message',
+                'data' => [
+                    'user' => ['id', 'name', 'email', 'roles', 'student_profile'],
+                ],
+            ]);
+
+        $user = User::query()->where('email', 'ada@example.com')->firstOrFail();
+
+        $this->assertSame('Ada Lovelace', $user->name);
+        $this->assertTrue(Hash::check('JambPlatform#2026', $user->password));
+        $this->assertNull($user->email_verified_at);
+        $this->assertDatabaseHas('student_profiles', ['user_id' => $user->id]);
+        Notification::assertSentTo($user, VerifyEmail::class);
+    }
+
+    public function test_registration_assigns_the_student_role_by_default(): void
+    {
+        $this->postJson('/api/v1/auth/register', $this->registrationPayload())
+            ->assertCreated();
+
+        $user = User::query()->where('email', 'ada@example.com')->firstOrFail();
+
+        $this->assertTrue($user->hasRole('student'));
+    }
+
+    public function test_registration_rejects_duplicate_email(): void
+    {
+        User::factory()->create(['email' => 'ada@example.com']);
+
+        $this->postJson('/api/v1/auth/register', $this->registrationPayload())
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('email');
+    }
+
+    public function test_registration_rejects_duplicate_phone(): void
+    {
+        User::factory()->create(['phone' => '08012345678']);
+
+        $this->postJson('/api/v1/auth/register', $this->registrationPayload([
+            'phone' => '08012345678',
+        ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('phone');
+    }
+
+    public function test_registration_cannot_assign_a_privileged_role(): void
+    {
+        $this->postJson('/api/v1/auth/register', $this->registrationPayload([
+            'role' => 'platform_admin',
+            'roles' => ['platform_admin', 'tutorial_owner', 'tutorial_staff'],
+        ]))->assertCreated();
+
+        $user = User::query()->where('email', 'ada@example.com')->firstOrFail();
+
+        $this->assertTrue($user->hasRole('student'));
+        $this->assertFalse($user->hasAnyRole(['platform_admin', 'tutorial_owner', 'tutorial_staff']));
+    }
+
+    public function test_login_returns_a_sanctum_token_for_valid_credentials(): void
+    {
+        User::factory()->create([
+            'email' => 'ada@example.com',
+            'password' => Hash::make('JambPlatform#2026'),
+        ]);
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'ada@example.com',
+            'password' => 'JambPlatform#2026',
+        ])
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonStructure([
+                'success',
+                'message',
+                'data' => ['user' => ['id', 'roles'], 'token'],
+            ])
+            ->assertJsonMissingPath('data.user.password');
+
+        $this->assertDatabaseCount('personal_access_tokens', 1);
+    }
+
+    public function test_login_rejects_an_incorrect_password(): void
+    {
+        User::factory()->create([
+            'email' => 'ada@example.com',
+            'password' => Hash::make('JambPlatform#2026'),
+        ]);
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'ada@example.com',
+            'password' => 'incorrect-password',
+        ])
+            ->assertUnauthorized()
+            ->assertJsonPath('success', false);
+
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_login_rejects_inactive_accounts_without_issuing_tokens(): void
+    {
+        User::factory()->create([
+            'email' => 'ada@example.com',
+            'password' => Hash::make('JambPlatform#2026'),
+            'status' => 'suspended',
+        ]);
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'ada@example.com',
+            'password' => 'JambPlatform#2026',
+        ])
+            ->assertForbidden()
+            ->assertJsonPath('success', false);
+
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_logout_revokes_only_the_current_access_token(): void
+    {
+        $user = User::factory()->create();
+        $currentToken = $user->createToken('current');
+        $otherToken = $user->createToken('other');
+
+        $this->withToken($currentToken->plainTextToken)
+            ->postJson('/api/v1/auth/logout')
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertDatabaseMissing('personal_access_tokens', [
+            'id' => $currentToken->accessToken->id,
+        ]);
+        $this->assertDatabaseHas('personal_access_tokens', [
+            'id' => $otherToken->accessToken->id,
+        ]);
+    }
+
+    public function test_me_requires_authentication(): void
+    {
+        $this->getJson('/api/v1/auth/me')->assertUnauthorized();
+    }
+
+    public function test_authenticated_me_returns_roles_and_profile_information(): void
+    {
+        $user = User::factory()->create();
+        $user->assignRole('student');
+        $user->studentProfile()->create(['school_name' => 'JAMB College']);
+        $token = $user->createToken('test')->plainTextToken;
+
+        $this->withToken($token)
+            ->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.user.roles.0', 'student')
+            ->assertJsonPath('data.user.student_profile.school_name', 'JAMB College')
+            ->assertJsonMissingPath('data.user.password');
+    }
+
+    public function test_signed_verification_link_marks_email_verified(): void
+    {
+        $user = User::factory()->unverified()->create();
+        $url = URL::temporarySignedRoute('verification.verify', now()->addMinutes(30), [
+            'id' => $user->id,
+            'hash' => sha1($user->getEmailForVerification()),
+        ]);
+
+        $this->getJson($url)
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertNotNull($user->fresh()->email_verified_at);
+    }
+
+    public function test_verification_notification_requires_authentication_and_sends_notification(): void
+    {
+        Notification::fake();
+        $user = User::factory()->unverified()->create();
+        $token = $user->createToken('test')->plainTextToken;
+
+        $this->withToken($token)
+            ->postJson('/api/v1/auth/email/verification-notification')
+            ->assertAccepted()
+            ->assertJsonPath('success', true);
+
+        Notification::assertSentTo($user, VerifyEmail::class);
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    private function registrationPayload(array $overrides = []): array
+    {
+        return array_merge([
+            'first_name' => 'Ada',
+            'last_name' => 'Lovelace',
+            'email' => 'ada@example.com',
+            'phone' => '08012345678',
+            'password' => 'JambPlatform#2026',
+            'password_confirmation' => 'JambPlatform#2026',
+        ], $overrides);
+    }
+}
