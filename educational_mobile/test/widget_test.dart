@@ -43,6 +43,18 @@ void main() {
     expect(find.byType(NavigationRail), findsNothing);
   });
 
+  testWidgets('adaptive scaffold uses a rail on tablet widths', (tester) async {
+    tester.view.physicalSize = const Size(800, 1024);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(_navigationHarness());
+
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+  });
+
   testWidgets('adaptive scaffold uses a rail on desktop widths', (
     tester,
   ) async {
@@ -93,7 +105,14 @@ void main() {
       ),
     );
 
-    expect(find.bySemanticsLabel('Completed'), findsOneWidget);
+    final Semantics semantics = tester.widget<Semantics>(
+      find.descendant(
+        of: find.byType(AppStatusBadge),
+        matching: find.byType(Semantics),
+      ),
+    );
+
+    expect(semantics.properties.label, 'Completed');
   });
 }
 

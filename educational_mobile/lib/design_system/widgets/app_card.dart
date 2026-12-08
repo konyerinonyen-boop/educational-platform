@@ -26,20 +26,20 @@ class AppCard extends StatelessWidget {
         ? theme.extension<AppSurfaceStyles>()?.cardShadow ?? const []
         : const [];
 
-    return Material(
-      color: theme.colorScheme.surface,
-      borderRadius: BorderRadius.circular(AppRadii.lg),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            border: Border.all(color: borderColor),
-            borderRadius: BorderRadius.circular(AppRadii.lg),
-            boxShadow: shadows,
-          ),
-          child: child,
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        border: Border.all(color: borderColor),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        boxShadow: shadows,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(padding: padding, child: child),
         ),
       ),
     );

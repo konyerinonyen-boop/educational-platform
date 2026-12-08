@@ -20,15 +20,29 @@ class AppStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+
     final (Color foreground, Color background) = switch (tone) {
       AppStatusTone.neutral => (
         Theme.of(context).colorScheme.onSurfaceVariant,
         Theme.of(context).colorScheme.surfaceContainerHighest,
       ),
-      AppStatusTone.info => (AppColors.info, AppColors.infoSurface),
-      AppStatusTone.success => (AppColors.success, AppColors.successSurface),
-      AppStatusTone.warning => (AppColors.warning, AppColors.warningSurface),
-      AppStatusTone.error => (AppColors.error, AppColors.errorSurface),
+      AppStatusTone.info =>
+        isDark
+            ? (AppColors.darkInfo, AppColors.darkInfoSurface)
+            : (AppColors.info, AppColors.infoSurface),
+      AppStatusTone.success =>
+        isDark
+            ? (AppColors.darkSuccess, AppColors.darkSuccessSurface)
+            : (AppColors.success, AppColors.successSurface),
+      AppStatusTone.warning =>
+        isDark
+            ? (AppColors.darkWarning, AppColors.darkWarningSurface)
+            : (AppColors.warning, AppColors.warningSurface),
+      AppStatusTone.error =>
+        isDark
+            ? (AppColors.darkError, AppColors.darkErrorSurface)
+            : (AppColors.error, AppColors.errorSurface),
     };
 
     return Semantics(

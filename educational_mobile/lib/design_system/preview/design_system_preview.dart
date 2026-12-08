@@ -371,8 +371,8 @@ class _DesignSystemPreviewState extends State<DesignSystemPreview> {
         const SizedBox(height: AppSpacing.lg),
         AppCard(
           child: AppErrorState(
-            title: 'Connection interrupted',
-            description: 'Feature screens can connect this state to their actual request and retry handler.',
+            title: 'Example error state',
+            description: 'Features should provide the real request error and retry handler.',
             onRetry: () {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(

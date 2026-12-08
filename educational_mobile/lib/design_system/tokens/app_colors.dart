@@ -19,6 +19,15 @@ abstract final class AppColors {
   static const Color info = Color(0xFF175CD3);
   static const Color infoSurface = Color(0xFFDCEBFF);
 
+  static const Color darkSuccess = Color(0xFF86EFAC);
+  static const Color darkSuccessSurface = Color(0xFF123521);
+  static const Color darkWarning = Color(0xFFFCD34D);
+  static const Color darkWarningSurface = Color(0xFF3B2A12);
+  static const Color darkError = Color(0xFFFDA29B);
+  static const Color darkErrorSurface = Color(0xFF421F22);
+  static const Color darkInfo = Color(0xFF93C5FD);
+  static const Color darkInfoSurface = Color(0xFF172E4D);
+
   static const Color darkBackground = Color(0xFF0B1220);
   static const Color darkSurface = Color(0xFF111C2E);
   static const Color darkBorder = Color(0xFF29364A);
