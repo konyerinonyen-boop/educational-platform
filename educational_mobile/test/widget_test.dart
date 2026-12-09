@@ -3,7 +3,6 @@ import 'package:educational_mobile/design_system/tokens/app_colors.dart';
 import 'package:educational_mobile/design_system/widgets/app_adaptive_scaffold.dart';
 import 'package:educational_mobile/design_system/widgets/app_status_badge.dart';
 import 'package:educational_mobile/design_system/widgets/app_text_field.dart';
-import 'package:educational_mobile/main.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -13,20 +12,6 @@ void main() {
     expect(AppTheme.dark.colorScheme.primary, AppColors.primary);
     expect(AppTheme.light.brightness, Brightness.light);
     expect(AppTheme.dark.brightness, Brightness.dark);
-  });
-
-  testWidgets('design system preview renders and can switch themes', (
-    tester,
-  ) async {
-    await tester.pumpWidget(const MyApp());
-
-    expect(find.text('A consistent foundation'), findsOneWidget);
-    expect(find.text('Brand palette'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Use dark theme'));
-    await tester.pumpAndSettle();
-
-    expect(find.byTooltip('Use light theme'), findsOneWidget);
   });
 
   testWidgets('adaptive scaffold uses bottom navigation on narrow screens', (

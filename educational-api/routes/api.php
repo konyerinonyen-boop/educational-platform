@@ -14,6 +14,9 @@ Route::prefix('v1')->group(function () {
         Route::middleware('throttle:6,1')->group(function () {
             Route::post('/register', [AuthController::class, 'register']);
             Route::post('/login', [AuthController::class, 'login']);
+            Route::post('/google', [AuthController::class, 'google']);
+            Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
+            Route::post('/reset-password', [AuthController::class, 'resetPassword']);
             Route::get('/email/verify/{id}/{hash}', [AuthController::class, 'verifyEmail'])
                 ->middleware('signed')
                 ->name('verification.verify');

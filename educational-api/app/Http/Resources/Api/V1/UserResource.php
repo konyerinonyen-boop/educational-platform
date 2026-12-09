@@ -25,10 +25,12 @@ class UserResource extends JsonResource
             'last_name' => $this->last_name,
             'full_name' => $this->full_name,
             'email' => $this->email,
+            'status' => $this->status,
             'phone' => $this->phone,
             'email_verified_at' => $this->email_verified_at?->toISOString(),
             'phone_verified_at' => $this->phone_verified_at?->toISOString(),
             'roles' => $this->whenLoaded('roles', fn () => $this->roles->pluck('name')->values()),
+            'onboarding_required' => $this->whenLoaded('roles', fn () => $this->roles->isEmpty()),
             'student_profile' => StudentProfileResource::make($this->whenLoaded('studentProfile')),
             'teacher_profile' => TeacherProfileResource::make($this->whenLoaded('teacherProfile')),
         ];
