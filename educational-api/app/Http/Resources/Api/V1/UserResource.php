@@ -33,6 +33,19 @@ class UserResource extends JsonResource
             'onboarding_required' => $this->whenLoaded('roles', fn () => $this->roles->isEmpty()),
             'student_profile' => StudentProfileResource::make($this->whenLoaded('studentProfile')),
             'teacher_profile' => TeacherProfileResource::make($this->whenLoaded('teacherProfile')),
+            'owned_tutorials' => $this->whenLoaded('ownedTutorials', fn () => $this->ownedTutorials->map(fn ($tutorial) => [
+                'id' => $tutorial->id,
+                'name' => $tutorial->name,
+                'slug' => $tutorial->slug,
+                'status' => $tutorial->status,
+            ])->values()),
+            'tutorial_memberships' => $this->whenLoaded('tutorialMemberships', fn () => $this->tutorialMemberships->map(fn ($membership) => [
+                'tutorial_id' => $membership->tutorial_id,
+                'tutorial_name' => $membership->tutorial?->name,
+                'role' => $membership->role,
+                'status' => $membership->status,
+                'joined_at' => $membership->joined_at?->toISOString(),
+            ])->values()),
         ];
     }
 }

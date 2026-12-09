@@ -31,11 +31,13 @@ class _MyAppState extends State<MyApp> {
   @override
   void initState() {
     super.initState();
+
     _ownsController = widget.controller == null;
 
     if (_ownsController) {
       final ApiClient apiClient = ApiClient.configured();
       _ownedApiClient = apiClient;
+
       _controller = AuthController(
         ApiAuthenticationRepository(
           AuthApiService(apiClient),
@@ -60,13 +62,16 @@ class _MyAppState extends State<MyApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Educational Platform',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
-      home: AuthScope(controller: _controller, child: const AuthGate()),
+    return AuthScope(
+      controller: _controller,
+      child: MaterialApp(
+        title: 'Educational Platform',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: ThemeMode.system,
+        home: const AuthGate(),
+      ),
     );
   }
 }

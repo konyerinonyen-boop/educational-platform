@@ -27,6 +27,8 @@ Route::prefix('v1')->group(function () {
             Route::get('/me', [AuthController::class, 'me']);
             Route::post('/email/verification-notification', [AuthController::class, 'sendVerificationNotification'])
                 ->middleware('throttle:6,1');
+            Route::post('/google/link', [AuthController::class, 'linkGoogle'])->middleware('throttle:6,1');
+            Route::post('/onboarding', [AuthController::class, 'completeOnboarding']);
         });
     });
 

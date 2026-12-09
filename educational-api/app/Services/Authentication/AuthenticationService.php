@@ -20,12 +20,10 @@ use LogicException;
 
 class AuthenticationService
 {
-    public function __construct(private readonly UserRepositoryInterface $users)
-    {
-    }
+    public function __construct(private readonly UserRepositoryInterface $users) {}
 
     /**
-     * @param array<string, mixed> $attributes
+     * @param  array<string, mixed>  $attributes
      */
     public function register(array $attributes): User
     {
@@ -47,7 +45,7 @@ class AuthenticationService
     /**
      * Create a new account using a tutorial invitation's role.
      *
-     * @param array<string, mixed> $attributes
+     * @param  array<string, mixed>  $attributes
      */
     public function registerFromInvitation(array $attributes, TutorialInvitation $invitation): User
     {
@@ -64,7 +62,7 @@ class AuthenticationService
     }
 
     /**
-     * @param array<string, mixed> $attributes
+     * @param  array<string, mixed>  $attributes
      */
     private function createAccount(
         array $attributes,
@@ -172,6 +170,84 @@ class AuthenticationService
         }
 
         return $this->users->findWithAuthenticationRelations($user->getKey()) ?? $user;
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    public function completeOnboarding(User $authenticatedUser, array $attributes): User
+    {
+        $user = DB::transaction(function () use ($attributes, $authenticatedUser): User {
+            $user = User::query()->lockForUpdate()->findOrFail($authenticatedUser->getKey());
+
+            if ($user->status !== 'active') {
+                throw new InactiveAccountException('This account is not active.');
+            }
+
+            if ($user->roles()->exists()) {
+                throw ValidationException::withMessages([
+                    'account_type' => 'Onboarding has already been completed for this account.',
+                ]);
+            }
+
+            $accountType = (string) $attributes['account_type'];
+
+            if ($accountType === 'student') {
+                $user->studentProfile()->firstOrCreate([], [
+                    'date_of_birth' => $attributes['date_of_birth'] ?? null,
+                    'school_name' => $attributes['school_name'] ?? null,
+                    'education_level' => $attributes['education_level'] ?? null,
+                ]);
+            }
+
+            if ($accountType === 'teacher') {
+                $user->teacherProfile()->firstOrCreate([], [
+                    'bio' => $attributes['bio'] ?? null,
+                    'qualification' => $attributes['qualification'] ?? null,
+                    'years_experience' => $attributes['years_experience'] ?? null,
+                    'subjects' => $attributes['subjects'] ?? null,
+                ]);
+            }
+
+            if ($accountType === 'tutorial_owner') {
+                $tutorialName = trim((string) ($attributes['tutorial_name'] ?? ''));
+
+                if ($tutorialName === '') {
+                    throw ValidationException::withMessages([
+                        'tutorial_name' => 'Enter the name of your tutorial centre.',
+                    ]);
+                }
+
+                if ($user->ownedTutorials()->exists()) {
+                    throw ValidationException::withMessages([
+                        'account_type' => 'This account already owns a tutorial centre.',
+                    ]);
+                }
+
+                $tutorial = Tutorial::query()->create([
+                    'owner_user_id' => $user->getKey(),
+                    'name' => $tutorialName,
+                    'slug' => Str::slug($tutorialName).'-'.Str::lower(Str::random(6)),
+                    'contact_email' => $user->email,
+                    'contact_phone' => $user->phone,
+                    'status' => 'active',
+                ]);
+
+                $tutorial->memberships()->firstOrCreate([
+                    'user_id' => $user->getKey(),
+                ], [
+                    'role' => 'owner',
+                    'status' => 'active',
+                    'joined_at' => now(),
+                ]);
+            }
+
+            $user->assignRole($this->globalRoleFor($accountType));
+
+            return $user;
+        });
+
+        return $this->getAuthenticatedUser($user);
     }
 
     public function issueToken(User $user, string $tokenName = 'auth-token'): NewAccessToken

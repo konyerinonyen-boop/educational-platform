@@ -6,44 +6,38 @@ use App\Exceptions\Authentication\InactiveAccountException;
 use App\Exceptions\Authentication\InvalidCredentialsException;
 use App\Exceptions\Authentication\InvalidVerificationLinkException;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\CompleteOnboardingRequest;
+use App\Http\Requests\Api\V1\ForgotPasswordRequest;
+use App\Http\Requests\Api\V1\GoogleLoginRequest;
 use App\Http\Requests\Api\V1\LoginRequest;
 use App\Http\Requests\Api\V1\RegisterRequest;
+use App\Http\Requests\Api\V1\ResetPasswordRequest;
 use App\Http\Resources\Api\V1\UserResource;
-use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\Authentication\AuthenticationService;
+use App\Services\Authentication\GoogleAuthenticationService;
 use App\Services\Authentication\GoogleIdTokenVerifier;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rules\Password as PasswordRule;
-use LogicException;
 
 class AuthController extends Controller
 {
     public function __construct(private readonly AuthenticationService $authentication) {}
 
-    public function forgotPassword(Request $request): JsonResponse
+    public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
-        $attributes = $request->validate(['email' => ['required', 'email', 'max:255']]);
-        Password::sendResetLink($attributes);
+        Password::sendResetLink($request->validated());
 
         return $this->jsonResponse(true, 'If an account exists for that email, a password reset link has been sent.', null, 202);
     }
 
-    public function resetPassword(Request $request): JsonResponse
+    public function resetPassword(ResetPasswordRequest $request): JsonResponse
     {
-        $attributes = $request->validate([
-            'email' => ['required', 'email', 'max:255'],
-            'token' => ['required', 'string'],
-            'password' => ['required', 'confirmed', PasswordRule::defaults()],
-        ]);
-
-        $status = Password::reset($attributes, function (User $user, string $password): void {
+        $status = Password::reset($request->validated(), function (User $user, string $password): void {
             $user->forceFill(['password' => Hash::make($password), 'remember_token' => Str::random(60)])->save();
             $user->tokens()->delete();
             event(new PasswordReset($user));
@@ -56,62 +50,26 @@ class AuthController extends Controller
         return $this->jsonResponse(true, 'Password reset successful. Please sign in with your new password.', null);
     }
 
-    public function google(Request $request, GoogleIdTokenVerifier $verifier): JsonResponse
-    {
-        $attributes = $request->validate(['id_token' => ['required', 'string', 'max:10000']]);
-
+    public function google(
+        GoogleLoginRequest $request,
+        GoogleIdTokenVerifier $verifier,
+        GoogleAuthenticationService $googleAuthentication,
+    ): JsonResponse {
         try {
-            $identity = $verifier->verify($attributes['id_token']);
+            $identity = $verifier->verify($request->validated('id_token'));
         } catch (\RuntimeException) {
             return $this->jsonResponse(false, 'The Google ID token is invalid or expired.', null, 401);
         }
 
-        try {
-            $user = DB::transaction(function () use ($identity): User {
-                $socialAccount = SocialAccount::query()
-                    ->where('provider', 'google')
-                    ->where('provider_user_id', $identity['sub'])
-                    ->first();
+        $user = $googleAuthentication->findOrCreateUser($identity);
 
-                if ($socialAccount !== null) {
-                    $user = $socialAccount->user;
-                } else {
-                    $user = User::query()->where('email', $identity['email'])->first();
-
-                    if ($user !== null && $user->status !== 'active') {
-                        return $user;
-                    }
-
-                    if ($user === null) {
-                        $nameParts = preg_split('/\s+/', trim($identity['name']), 2) ?: [];
-                        $user = User::query()->create([
-                            'name' => $identity['name'] !== '' ? $identity['name'] : $identity['email'],
-                            'first_name' => $nameParts[0] ?? '',
-                            'last_name' => $nameParts[1] ?? '',
-                            'email' => $identity['email'],
-                            'password' => Str::random(64),
-                        ]);
-                        $user->forceFill(['email_verified_at' => now()])->save();
-                    } elseif (! $user->hasVerifiedEmail()) {
-                        // A verified Google email is required before linking to an existing account.
-                        $user->forceFill(['email_verified_at' => now()])->save();
-                    }
-
-                    if ($user->socialAccounts()->where('provider', 'google')->exists()) {
-                        throw new LogicException('A different Google account is already linked.');
-                    }
-
-                    $user->socialAccounts()->create([
-                        'provider' => 'google',
-                        'provider_user_id' => $identity['sub'],
-                        'email' => $identity['email'],
-                    ]);
-                }
-
-                return $user;
-            });
-        } catch (LogicException) {
-            return $this->jsonResponse(false, 'A different Google account is already linked to this email.', null, 409);
+        if ($user === null) {
+            return $this->jsonResponse(
+                false,
+                'An account with this email already exists. Sign in, then link Google from your account settings.',
+                null,
+                409,
+            );
         }
 
         if ($user->status !== 'active') {
@@ -125,6 +83,56 @@ class AuthController extends Controller
             'user' => UserResource::make($user)->resolve($request),
             'token' => $token,
             'onboarding_required' => $user->getRoleNames()->isEmpty(),
+            'capabilities' => $user->getRoleNames()->values(),
+        ]);
+    }
+
+    public function linkGoogle(
+        GoogleLoginRequest $request,
+        GoogleIdTokenVerifier $verifier,
+        GoogleAuthenticationService $googleAuthentication,
+    ): JsonResponse {
+        /** @var User $user */
+        $user = $request->user();
+
+        if ($user->status !== 'active') {
+            return $this->jsonResponse(false, 'This account is not active.', null, 403);
+        }
+
+        try {
+            $identity = $verifier->verify($request->validated('id_token'));
+        } catch (\RuntimeException) {
+            return $this->jsonResponse(false, 'The Google ID token is invalid or expired.', null, 401);
+        }
+
+        if (! $googleAuthentication->linkToUser($user, $identity)) {
+            return $this->jsonResponse(false, 'This Google account is already linked to another user.', null, 409);
+        }
+
+        $user = $this->authentication->getAuthenticatedUser($user);
+
+        return $this->jsonResponse(true, 'Google account linked successfully.', [
+            'user' => UserResource::make($user)->resolve($request),
+            'onboarding_required' => $user->getRoleNames()->isEmpty(),
+            'capabilities' => $user->getRoleNames()->values(),
+        ]);
+    }
+
+    public function completeOnboarding(CompleteOnboardingRequest $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        try {
+            $user = $this->authentication->completeOnboarding($user, $request->validated());
+        } catch (InactiveAccountException $exception) {
+            return $this->jsonResponse(false, $exception->getMessage(), null, 403);
+        }
+
+        return $this->jsonResponse(true, 'Onboarding completed successfully.', [
+            'user' => UserResource::make($user)->resolve($request),
+            'onboarding_required' => false,
+            'capabilities' => $user->getRoleNames()->values(),
         ]);
     }
 
