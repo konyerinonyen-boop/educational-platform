@@ -45,10 +45,6 @@ class _LoginScreenState extends State<LoginScreen> {
               'Sign in with the email address and password for your account.',
               style: theme.textTheme.bodyLarge,
             ),
-            if (state.errorMessage != null) ...[
-              const SizedBox(height: AppSpacing.lg),
-              AuthMessageBanner(message: state.errorMessage!),
-            ],
             const SizedBox(height: AppSpacing.xl),
             AppTextField(
               label: 'Email address',

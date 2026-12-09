@@ -18,9 +18,7 @@ class AuthController extends ChangeNotifier {
       return;
     }
 
-    _update(
-      _state.copyWith(isLoading: true, clearError: true, clearNotice: true),
-    );
+    _beginRequest();
 
     try {
       final AuthUser user = await _repository.restoreSession();
@@ -33,20 +31,24 @@ class AuthController extends ChangeNotifier {
         ),
       );
     } on ApiException catch (error) {
-      if (error.isUnauthorized) {
-        await _repository.clearToken();
-      }
+      final bool tokenCleared =
+          !error.isUnauthorized || await _clearLocalSession();
+      final bool hasNoSession = error.isMissingSession;
 
       _update(
         _state.copyWith(
           isInitialized: true,
           isLoading: false,
           clearUser: true,
-          errorMessage: error.message == 'No saved session was found.'
+          errorMessage: hasNoSession
               ? null
-              : error.message,
-          fieldErrors: error.fieldErrors,
-          clearError: error.message == 'No saved session was found.',
+              : error.isUnauthorized && !tokenCleared
+              ? 'Your saved session expired, but could not be cleared. Please sign in again.'
+              : error.isUnauthorized
+              ? 'Your session expired. Please sign in again.'
+              : error.safeMessage,
+          fieldErrors: const {},
+          clearError: hasNoSession,
         ),
       );
     } on NetworkException catch (error) {
@@ -58,13 +60,13 @@ class AuthController extends ChangeNotifier {
           errorMessage: error.message,
         ),
       );
-    } catch (error) {
+    } on Object {
       _update(
         _state.copyWith(
           isInitialized: true,
           isLoading: false,
           clearUser: true,
-          errorMessage: 'Could not restore your saved session: $error',
+          errorMessage: 'We could not restore your session. Please try again.',
         ),
       );
     }
@@ -82,7 +84,9 @@ class AuthController extends ChangeNotifier {
           registrationEmail: user.email,
           clearUser: true,
           clearError: true,
-          clearNotice: true,
+          noticeMessage:
+              'Your account was created. Verify your email to continue.',
+          noticeType: AuthNoticeType.success,
           fieldErrors: const {},
         ),
       );
@@ -92,7 +96,7 @@ class AuthController extends ChangeNotifier {
       _handleFailure(error);
     } on NetworkException catch (error) {
       _handleFailure(error);
-    } on FormatException catch (error) {
+    } on Object catch (error) {
       _handleFailure(error);
     }
 
@@ -124,7 +128,7 @@ class AuthController extends ChangeNotifier {
       _handleFailure(error);
     } on NetworkException catch (error) {
       _handleFailure(error);
-    } on FormatException catch (error) {
+    } on Object catch (error) {
       _handleFailure(error);
     }
 
@@ -144,45 +148,32 @@ class AuthController extends ChangeNotifier {
           clearRegistration: true,
           clearError: true,
           noticeMessage: 'You have signed out.',
+          noticeType: AuthNoticeType.success,
           fieldErrors: const {},
         ),
       );
     } on ApiException catch (error) {
-      await _clearLocalSession();
-      _update(
-        _state.copyWith(
-          isInitialized: true,
-          isLoading: false,
-          clearUser: true,
-          clearRegistration: true,
-          errorMessage: error.isUnauthorized
-              ? 'Your session expired. You have been signed out.'
-              : 'You were signed out on this device, but the server could not revoke the token: ${error.message}',
-          fieldErrors: error.fieldErrors,
-        ),
+      final bool tokenCleared = await _clearLocalSession();
+      _finishLogoutFailure(
+        tokenCleared
+            ? error.isUnauthorized
+                  ? 'Your session expired. You have been signed out.'
+                  : 'You were signed out on this device. ${error.safeMessage}'
+            : 'Could not securely clear your saved session. Please try again.',
       );
     } on NetworkException catch (error) {
-      await _clearLocalSession();
-      _update(
-        _state.copyWith(
-          isInitialized: true,
-          isLoading: false,
-          clearUser: true,
-          clearRegistration: true,
-          errorMessage:
-              'You were signed out on this device, but the server could not revoke the token: ${error.message}',
-        ),
+      final bool tokenCleared = await _clearLocalSession();
+      _finishLogoutFailure(
+        tokenCleared
+            ? 'You were signed out on this device, but the service could not revoke your token. ${error.message}'
+            : 'Could not securely clear your saved session. Please try again.',
       );
-    } on Exception catch (error) {
-      await _clearLocalSession();
-      _update(
-        _state.copyWith(
-          isInitialized: true,
-          isLoading: false,
-          clearUser: true,
-          clearRegistration: true,
-          errorMessage: 'Could not complete sign out: $error',
-        ),
+    } on Object {
+      final bool tokenCleared = await _clearLocalSession();
+      _finishLogoutFailure(
+        tokenCleared
+            ? 'You were signed out on this device, but the service could not revoke your token. Please try again.'
+            : 'Could not securely clear your saved session. Please try again.',
       );
     }
   }
@@ -203,13 +194,15 @@ class AuthController extends ChangeNotifier {
       );
     } on ApiException catch (error) {
       if (error.isUnauthorized) {
-        await _clearLocalSession();
+        final bool tokenCleared = await _clearLocalSession();
         _update(
           _state.copyWith(
             isInitialized: true,
             isLoading: false,
             clearUser: true,
-            errorMessage: 'Your session expired. Please sign in again.',
+            errorMessage: tokenCleared
+                ? 'Your session expired. Please sign in again.'
+                : 'Your session expired, but could not be cleared. Please sign in again.',
           ),
         );
         return;
@@ -218,7 +211,7 @@ class AuthController extends ChangeNotifier {
       _handleFailure(error);
     } on NetworkException catch (error) {
       _handleFailure(error);
-    } on FormatException catch (error) {
+    } on Object catch (error) {
       _handleFailure(error);
     }
   }
@@ -233,18 +226,21 @@ class AuthController extends ChangeNotifier {
           isLoading: false,
           clearError: true,
           noticeMessage: 'Verification email sent.',
+          noticeType: AuthNoticeType.success,
           fieldErrors: const {},
         ),
       );
     } on ApiException catch (error) {
       if (error.isUnauthorized && _state.isAuthenticated) {
-        await _clearLocalSession();
+        final bool tokenCleared = await _clearLocalSession();
         _update(
           _state.copyWith(
             isInitialized: true,
             isLoading: false,
             clearUser: true,
-            errorMessage: 'Your session expired. Please sign in again.',
+            errorMessage: tokenCleared
+                ? 'Your session expired. Please sign in again.'
+                : 'Your session expired, but could not be cleared. Please sign in again.',
           ),
         );
         return;
@@ -253,7 +249,7 @@ class AuthController extends ChangeNotifier {
       _handleFailure(error);
     } on NetworkException catch (error) {
       _handleFailure(error);
-    } on FormatException catch (error) {
+    } on Object catch (error) {
       _handleFailure(error);
     }
   }
@@ -279,8 +275,17 @@ class AuthController extends ChangeNotifier {
     );
   }
 
-  void showNotice(String message) {
-    _update(_state.copyWith(noticeMessage: message, clearError: true));
+  void showNotice(
+    String message, {
+    AuthNoticeType type = AuthNoticeType.information,
+  }) {
+    _update(
+      _state.copyWith(
+        noticeMessage: message,
+        noticeType: type,
+        clearError: true,
+      ),
+    );
   }
 
   void _beginRequest() {
@@ -294,16 +299,26 @@ class AuthController extends ChangeNotifier {
     );
   }
 
-  Future<void> _clearLocalSession() async {
+  Future<bool> _clearLocalSession() async {
     try {
       await _repository.clearToken();
-    } on Exception catch (error) {
-      _update(
-        _state.copyWith(
-          errorMessage: 'Could not clear the saved session: $error',
-        ),
-      );
+      return true;
+    } on Object {
+      return false;
     }
+  }
+
+  void _finishLogoutFailure(String message) {
+    _update(
+      _state.copyWith(
+        isInitialized: true,
+        isLoading: false,
+        clearUser: true,
+        clearRegistration: true,
+        errorMessage: message,
+        fieldErrors: const {},
+      ),
+    );
   }
 
   void _handleFailure(Object error) {
@@ -311,7 +326,7 @@ class AuthController extends ChangeNotifier {
     final Map<String, List<String>> fieldErrors;
 
     if (error is ApiException) {
-      message = error.message;
+      message = error.safeMessage;
       fieldErrors = error.fieldErrors;
     } else if (error is NetworkException) {
       message = error.message;

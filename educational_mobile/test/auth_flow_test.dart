@@ -3,6 +3,7 @@ import 'package:educational_mobile/features/auth/data/repositories/authenticatio
 import 'package:educational_mobile/features/auth/state/auth_controller.dart';
 import 'package:educational_mobile/core/network/api_exception.dart';
 import 'package:educational_mobile/main.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -42,6 +43,101 @@ void main() {
     expect(find.text('Tutorial owner'), findsOneWidget);
     expect(find.textContaining('server-issued invitation'), findsOneWidget);
   });
+
+  testWidgets('authentication errors use one app-level popup', (tester) async {
+    final AuthController controller = AuthController(
+      _FakeAuthenticationRepository(
+        loginError: const ApiException(
+          statusCode: 401,
+          message: 'Internal login exception',
+        ),
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(MyApp(controller: controller));
+    await tester.pumpAndSettle();
+    await controller.login(email: 'ada@example.test', password: 'bad-password');
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('app-feedback-error')), findsOneWidget);
+    expect(
+      find.text(
+        'Email or password is incorrect. Check your details and try again.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Internal login exception'), findsNothing);
+
+    await tester.tap(find.text('Create an account'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('app-feedback-error')), findsNothing);
+  });
+
+  test(
+    'unexpected registration failures reset loading without exposing details',
+    () async {
+      final AuthController controller = AuthController(
+        _FakeAuthenticationRepository(
+          registerError: StateError('SQLSTATE secret database path'),
+        ),
+      );
+
+      final bool registered = await controller.register(const {});
+
+      expect(registered, isFalse);
+      expect(controller.state.isLoading, isFalse);
+      expect(
+        controller.state.errorMessage,
+        'Something went wrong. Please try again.',
+      );
+      expect(controller.state.errorMessage, isNot(contains('SQLSTATE')));
+      controller.dispose();
+    },
+  );
+
+  test(
+    'unexpected login failures reset loading without exposing details',
+    () async {
+      final AuthController controller = AuthController(
+        _FakeAuthenticationRepository(
+          loginError: StateError('SQLSTATE secret database path'),
+        ),
+      );
+
+      final bool loggedIn = await controller.login(
+        email: 'ada@example.test',
+        password: 'bad-password',
+      );
+
+      expect(loggedIn, isFalse);
+      expect(controller.state.isLoading, isFalse);
+      expect(
+        controller.state.errorMessage,
+        'Something went wrong. Please try again.',
+      );
+      expect(controller.state.errorMessage, isNot(contains('SQLSTATE')));
+      controller.dispose();
+    },
+  );
+
+  test('401 login failure keeps the session and shows safe guidance', () async {
+    final _FakeAuthenticationRepository repository =
+        _FakeAuthenticationRepository(
+          loginError: const ApiException(
+            statusCode: 401,
+            message: 'SQLSTATE internal exception',
+          ),
+        );
+    final AuthController controller = AuthController(repository);
+
+    await controller.login(email: 'ada@example.test', password: 'bad-password');
+
+    expect(controller.state.errorMessage, contains('Email or password'));
+    expect(repository.clearTokenCalls, 0);
+    expect(controller.state.isLoading, isFalse);
+    controller.dispose();
+  });
 }
 
 final AuthUser _teacherUser = AuthUser(
@@ -55,13 +151,24 @@ final AuthUser _teacherUser = AuthUser(
 );
 
 class _FakeAuthenticationRepository implements AuthenticationRepository {
-  _FakeAuthenticationRepository({this.user});
+  _FakeAuthenticationRepository({
+    this.user,
+    this.registerError,
+    this.loginError,
+  });
 
   final AuthUser? user;
+  final Object? registerError;
+  final Object? loginError;
   Map<String, dynamic>? lastRegistration;
+  int clearTokenCalls = 0;
 
   @override
   Future<AuthUser> register(Map<String, dynamic> attributes) async {
+    if (registerError != null) {
+      throw registerError!;
+    }
+
     lastRegistration = attributes;
     return user ?? _teacherUser;
   }
@@ -71,6 +178,10 @@ class _FakeAuthenticationRepository implements AuthenticationRepository {
     required String email,
     required String password,
   }) async {
+    if (loginError != null) {
+      throw loginError!;
+    }
+
     return user ?? _teacherUser;
   }
 
@@ -80,6 +191,7 @@ class _FakeAuthenticationRepository implements AuthenticationRepository {
       throw const ApiException(
         statusCode: 401,
         message: 'No saved session was found.',
+        isMissingSession: true,
       );
     }
 
@@ -96,5 +208,7 @@ class _FakeAuthenticationRepository implements AuthenticationRepository {
   Future<void> resendVerificationNotification() async {}
 
   @override
-  Future<void> clearToken() async {}
+  Future<void> clearToken() async {
+    clearTokenCalls++;
+  }
 }

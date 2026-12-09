@@ -5,7 +5,6 @@ import '../../data/models/auth_user.dart';
 import '../../state/auth_controller.dart';
 import '../../state/auth_scope.dart';
 import '../../state/auth_state.dart';
-import '../widgets/auth_page_scaffold.dart';
 
 class AuthenticatedAccountScreen extends StatelessWidget {
   const AuthenticatedAccountScreen({required this.user, super.key});
@@ -45,14 +44,6 @@ class AuthenticatedAccountScreen extends StatelessWidget {
               'Your authentication is connected. Role-specific dashboards are not part of this release.',
               style: theme.textTheme.bodyLarge,
             ),
-            if (state.noticeMessage != null) ...[
-              const SizedBox(height: AppSpacing.lg),
-              AuthMessageBanner(message: state.noticeMessage!, isError: false),
-            ],
-            if (state.errorMessage != null) ...[
-              const SizedBox(height: AppSpacing.lg),
-              AuthMessageBanner(message: state.errorMessage!),
-            ],
             const SizedBox(height: AppSpacing.xl),
             AppCard(
               showShadow: true,

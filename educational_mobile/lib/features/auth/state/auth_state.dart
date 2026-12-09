@@ -1,5 +1,7 @@
 import '../data/models/auth_user.dart';
 
+enum AuthNoticeType { success, warning, information }
+
 class AuthState {
   const AuthState({
     this.isInitialized = false,
@@ -8,6 +10,7 @@ class AuthState {
     this.registrationEmail,
     this.errorMessage,
     this.noticeMessage,
+    this.noticeType = AuthNoticeType.information,
     this.fieldErrors = const {},
   });
 
@@ -17,6 +20,7 @@ class AuthState {
   final String? registrationEmail;
   final String? errorMessage;
   final String? noticeMessage;
+  final AuthNoticeType noticeType;
   final Map<String, List<String>> fieldErrors;
 
   bool get isAuthenticated => user != null;
@@ -32,6 +36,7 @@ class AuthState {
     String? errorMessage,
     bool clearError = false,
     String? noticeMessage,
+    AuthNoticeType? noticeType,
     bool clearNotice = false,
     Map<String, List<String>>? fieldErrors,
   }) {
@@ -44,6 +49,9 @@ class AuthState {
           : registrationEmail ?? this.registrationEmail,
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
       noticeMessage: clearNotice ? null : noticeMessage ?? this.noticeMessage,
+      noticeType: clearNotice
+          ? AuthNoticeType.information
+          : noticeType ?? this.noticeType,
       fieldErrors: fieldErrors ?? this.fieldErrors,
     );
   }

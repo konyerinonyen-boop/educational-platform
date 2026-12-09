@@ -43,12 +43,6 @@ class EmailVerificationScreen extends StatelessWidget {
               style: theme.textTheme.bodyLarge,
             ),
             const SizedBox(height: AppSpacing.md),
-            if (state.noticeMessage != null)
-              AuthMessageBanner(message: state.noticeMessage!, isError: false),
-            if (state.errorMessage != null) ...[
-              const SizedBox(height: AppSpacing.md),
-              AuthMessageBanner(message: state.errorMessage!),
-            ],
             const SizedBox(height: AppSpacing.lg),
             if (hasSession) ...[
               AppButton(
@@ -109,6 +103,7 @@ class EmailVerificationScreen extends StatelessWidget {
     if (auth.state.user?.isEmailVerified != true) {
       auth.showNotice(
         'The API still reports this email as unverified. Open the signed link, then check again.',
+        type: AuthNoticeType.warning,
       );
     }
   }

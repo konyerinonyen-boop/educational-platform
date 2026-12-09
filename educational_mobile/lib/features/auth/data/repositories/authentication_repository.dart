@@ -45,10 +45,7 @@ class ApiAuthenticationRepository implements AuthenticationRepository {
     try {
       await _tokenStorage.write(session.token);
     } on Exception catch (error) {
-      throw NetworkException(
-        'Could not securely save your session on this device.',
-        cause: error,
-      );
+      throw NetworkException(NetworkFailureType.secureStorage, cause: error);
     }
 
     return session.user;
@@ -62,6 +59,7 @@ class ApiAuthenticationRepository implements AuthenticationRepository {
       throw const ApiException(
         statusCode: 401,
         message: 'No saved session was found.',
+        isMissingSession: true,
       );
     }
 

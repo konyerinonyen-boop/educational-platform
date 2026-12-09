@@ -6,9 +6,7 @@ import 'account_type_selection_screen.dart';
 import 'login_screen.dart';
 
 class WelcomeScreen extends StatelessWidget {
-  const WelcomeScreen({this.errorMessage, super.key});
-
-  final String? errorMessage;
+  const WelcomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -40,10 +38,6 @@ class WelcomeScreen extends StatelessWidget {
             'A focused learning space for students, teachers and tutorial centres.',
             style: theme.textTheme.bodyLarge,
           ),
-          if (errorMessage != null) ...[
-            const SizedBox(height: AppSpacing.lg),
-            AuthMessageBanner(message: errorMessage!),
-          ],
           const SizedBox(height: AppSpacing.xl),
           AppButton(
             label: 'Create an account',

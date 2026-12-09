@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:educational_mobile/core/network/api_client.dart';
@@ -70,7 +71,7 @@ void main() {
             .having(
               (error) => error.message,
               'message',
-              'The provided credentials are incorrect.',
+              'Email or password is incorrect. Check your details and try again.',
             ),
       ),
     );
@@ -103,6 +104,122 @@ void main() {
             .having((error) => error.fieldErrors['phone'], 'phone errors', [
               'The phone has already been taken.',
             ]),
+      ),
+    );
+  });
+
+  test('HTTP 500 responses never expose server exception details', () async {
+    final AuthApiService service = AuthApiService(
+      ApiClient(
+        baseUrl: 'https://api.example.test',
+        client: MockClient((_) async {
+          return _jsonResponse({
+            'message': 'SQLSTATE[HY000]: database failure at /var/www/app.php',
+          }, 500);
+        }),
+      ),
+    );
+
+    await expectLater(
+      service.login(email: 'ada@example.test', password: 'bad-password'),
+      throwsA(
+        isA<ApiException>()
+            .having((error) => error.statusCode, 'statusCode', 500)
+            .having(
+              (error) => error.safeMessage,
+              'safeMessage',
+              'The service is temporarily unavailable. Please try again shortly.',
+            )
+            .having(
+              (error) => error.toString(),
+              'toString',
+              'The service is temporarily unavailable. Please try again shortly.',
+            ),
+      ),
+    );
+  });
+
+  test('HTTP 500 with malformed body still returns a safe API error', () async {
+    final ApiClient client = ApiClient(
+      baseUrl: 'https://api.example.test',
+      client: MockClient((_) async {
+        return http.Response(
+          'Fatal error in /var/www/app.php',
+          500,
+          headers: {'content-type': 'text/html'},
+        );
+      }),
+    );
+
+    await expectLater(
+      client.get('/api/v1/auth/me'),
+      throwsA(
+        isA<ApiException>().having(
+          (error) => error.safeMessage,
+          'safeMessage',
+          'The service is temporarily unavailable. Please try again shortly.',
+        ),
+      ),
+    );
+  });
+
+  test(
+    'HTTP 422 preserves field errors but does not show server message',
+    () async {
+      final AuthApiService service = AuthApiService(
+        ApiClient(
+          baseUrl: 'https://api.example.test',
+          client: MockClient((_) async {
+            return _jsonResponse({
+              'message': 'SQLSTATE internal path /var/app.php',
+              'errors': {
+                'email': ['The email has already been taken.'],
+                'phone': ['SQLSTATE database exception at /var/app.php'],
+              },
+            }, 422);
+          }),
+        ),
+      );
+
+      await expectLater(
+        service.register({'email': 'duplicate@example.test'}),
+        throwsA(
+          isA<ApiException>()
+              .having(
+                (error) => error.safeMessage,
+                'safeMessage',
+                'Please check the highlighted fields and try again.',
+              )
+              .having((error) => error.fieldErrors['email'], 'email errors', [
+                'The email has already been taken.',
+              ])
+              .having(
+                (error) => error.fieldErrors.containsKey('phone'),
+                'unsafe field omitted',
+                isFalse,
+              ),
+        ),
+      );
+    },
+  );
+
+  test('network timeout returns readable retry guidance', () async {
+    final ApiClient client = ApiClient(
+      baseUrl: 'https://api.example.test',
+      timeout: const Duration(milliseconds: 1),
+      client: MockClient((_) => Completer<http.Response>().future),
+    );
+
+    await expectLater(
+      client.get('/api/v1/auth/me'),
+      throwsA(
+        isA<NetworkException>()
+            .having((error) => error.type, 'type', NetworkFailureType.timeout)
+            .having(
+              (error) => error.message,
+              'message',
+              'The request timed out. Check your connection and try again.',
+            ),
       ),
     );
   });

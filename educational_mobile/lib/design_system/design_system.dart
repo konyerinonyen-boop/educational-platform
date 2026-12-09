@@ -8,6 +8,7 @@ export 'tokens/app_typography.dart';
 export 'widgets/app_adaptive_scaffold.dart';
 export 'widgets/app_button.dart';
 export 'widgets/app_card.dart';
+export 'widgets/app_feedback.dart';
 export 'widgets/app_overlay.dart';
 export 'widgets/app_responsive_content.dart';
 export 'widgets/app_state_views.dart';

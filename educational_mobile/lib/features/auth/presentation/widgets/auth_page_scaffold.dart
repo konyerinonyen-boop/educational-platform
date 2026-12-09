@@ -55,53 +55,6 @@ class AuthPageScaffold extends StatelessWidget {
   }
 }
 
-class AuthMessageBanner extends StatelessWidget {
-  const AuthMessageBanner({
-    required this.message,
-    this.isError = true,
-    super.key,
-  });
-
-  final String message;
-  final bool isError;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final Color foreground = isError
-        ? theme.colorScheme.error
-        : AppColors.success;
-    final Color background = isError
-        ? theme.colorScheme.errorContainer
-        : AppColors.successSurface;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(AppRadii.md),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            isError ? Icons.error_outline : Icons.check_circle_outline,
-            color: foreground,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              message,
-              style: theme.textTheme.bodyMedium?.copyWith(color: foreground),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class AuthBrandMark extends StatelessWidget {
   const AuthBrandMark({super.key});
 

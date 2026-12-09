@@ -78,10 +78,6 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
               'Enter your details below. Your account type is validated and assigned by the platform.',
               style: theme.textTheme.bodyLarge,
             ),
-            if (state.errorMessage != null) ...[
-              const SizedBox(height: AppSpacing.lg),
-              AuthMessageBanner(message: state.errorMessage!),
-            ],
             const SizedBox(height: AppSpacing.xl),
             _field(
               label: 'First name',
@@ -208,6 +204,9 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 return null;
               },
             ),
+            if (state.fieldErrors['password_confirmation']?.firstOrNull
+                case final error?)
+              _fieldError(context, error),
             const SizedBox(height: AppSpacing.xl),
             AppButton(
               label: 'Create account',
@@ -243,28 +242,34 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     final AuthState state = AuthScope.of(context).state;
     final String? serverError = state.fieldErrors[errorKey]?.firstOrNull;
 
-    return AppTextField(
-      label: label,
-      hint: hint,
-      controller: controller,
-      keyboardType: keyboardType,
-      prefixIcon: prefixIcon,
-      isPassword: isPassword,
-      maxLines: maxLines,
-      enabled: !state.isLoading,
-      validator: (value) {
-        if (required && (value == null || value.trim().isEmpty)) {
-          return '$label is required.';
-        }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AppTextField(
+          label: label,
+          hint: hint,
+          controller: controller,
+          keyboardType: keyboardType,
+          prefixIcon: prefixIcon,
+          isPassword: isPassword,
+          maxLines: maxLines,
+          enabled: !state.isLoading,
+          validator: (value) {
+            if (required && (value == null || value.trim().isEmpty)) {
+              return '$label is required.';
+            }
 
-        if (errorKey == 'email' &&
-            value != null &&
-            !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value.trim())) {
-          return 'Enter a valid email address.';
-        }
+            if (errorKey == 'email' &&
+                value != null &&
+                !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value.trim())) {
+              return 'Enter a valid email address.';
+            }
 
-        return validator?.call(value) ?? serverError;
-      },
+            return validator?.call(value);
+          },
+        ),
+        if (serverError != null) _fieldError(context, serverError),
+      ],
     );
   }
 

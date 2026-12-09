@@ -3,11 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import 'core/network/api_client.dart';
 import 'core/storage/secure_token_storage.dart';
 import 'design_system/app_theme.dart';
+import 'design_system/widgets/app_feedback.dart';
 import 'features/auth/data/repositories/authentication_repository.dart';
 import 'features/auth/data/services/auth_api_service.dart';
 import 'features/auth/presentation/auth_gate.dart';
 import 'features/auth/state/auth_controller.dart';
 import 'features/auth/state/auth_scope.dart';
+import 'features/auth/state/auth_state.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,12 +29,15 @@ class _MyAppState extends State<MyApp> {
   late final AuthController _controller;
   late final ApiClient? _ownedApiClient;
   late final bool _ownsController;
+  late final AppFeedbackService _feedbackService;
+  late AuthState _lastAuthState;
 
   @override
   void initState() {
     super.initState();
 
     _ownsController = widget.controller == null;
+    _feedbackService = AppFeedbackService();
 
     if (_ownsController) {
       final ApiClient apiClient = ApiClient.configured();
@@ -48,10 +53,75 @@ class _MyAppState extends State<MyApp> {
       _ownedApiClient = null;
       _controller = widget.controller!;
     }
+
+    _lastAuthState = _controller.state;
+    _controller.addListener(_presentAuthFeedback);
+  }
+
+  void _presentAuthFeedback() {
+    final AuthState state = _controller.state;
+    final AuthState previous = _lastAuthState;
+    _lastAuthState = state;
+
+    final bool errorChanged =
+        state.errorMessage != null &&
+        (state.errorMessage != previous.errorMessage ||
+            !_sameFieldErrors(state.fieldErrors, previous.fieldErrors));
+
+    if (errorChanged) {
+      final bool hasFieldErrors = state.fieldErrors.isNotEmpty;
+      _feedbackService.showError(
+        hasFieldErrors
+            ? 'Check your details'
+            : 'Request could not be completed',
+        hasFieldErrors
+            ? 'Please review the highlighted fields.'
+            : state.errorMessage!,
+      );
+      return;
+    }
+
+    if (state.noticeMessage != null &&
+        state.noticeMessage != previous.noticeMessage) {
+      switch (state.noticeType) {
+        case AuthNoticeType.success:
+          _feedbackService.showSuccess('Success', state.noticeMessage!);
+        case AuthNoticeType.warning:
+          _feedbackService.showWarning('Please note', state.noticeMessage!);
+        case AuthNoticeType.information:
+          _feedbackService.showInformation('Information', state.noticeMessage!);
+      }
+    }
+  }
+
+  static bool _sameFieldErrors(
+    Map<String, List<String>> first,
+    Map<String, List<String>> second,
+  ) {
+    if (first.length != second.length) {
+      return false;
+    }
+
+    for (final MapEntry<String, List<String>> entry in first.entries) {
+      final List<String>? other = second[entry.key];
+      if (other == null || other.length != entry.value.length) {
+        return false;
+      }
+
+      for (int index = 0; index < other.length; index++) {
+        if (other[index] != entry.value[index]) {
+          return false;
+        }
+      }
+    }
+
+    return true;
   }
 
   @override
   void dispose() {
+    _controller.removeListener(_presentAuthFeedback);
+    _feedbackService.dispose();
     if (_ownsController) {
       _controller.dispose();
       _ownedApiClient?.close();
@@ -70,7 +140,14 @@ class _MyAppState extends State<MyApp> {
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
         themeMode: ThemeMode.system,
+        navigatorObservers: [AppFeedbackNavigatorObserver(_feedbackService)],
         home: const AuthGate(),
+        builder: (BuildContext context, Widget? child) {
+          return AppFeedbackHost(
+            service: _feedbackService,
+            child: child ?? const SizedBox.shrink(),
+          );
+        },
       ),
     );
   }

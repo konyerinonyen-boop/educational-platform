@@ -48,6 +48,6 @@ class _AuthGateState extends State<AuthGate> {
       return const EmailVerificationScreen();
     }
 
-    return WelcomeScreen(errorMessage: state.errorMessage);
+    return const WelcomeScreen();
   }
 }

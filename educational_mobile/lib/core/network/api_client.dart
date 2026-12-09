@@ -62,11 +62,22 @@ class ApiClient {
           .then(http.Response.fromStream)
           .timeout(timeout);
 
-      final Map<String, dynamic> payload = _decodePayload(response.body);
-
       if (response.statusCode < 200 || response.statusCode >= 300) {
+        final Map<String, dynamic> payload;
+        if (response.statusCode == 422) {
+          try {
+            payload = _decodePayload(response.body);
+          } on FormatException {
+            throw _apiException(response.statusCode, const {});
+          }
+        } else {
+          payload = const {};
+        }
+
         throw _apiException(response.statusCode, payload);
       }
+
+      final Map<String, dynamic> payload = _decodePayload(response.body);
 
       if (payload['success'] == false) {
         throw _apiException(response.statusCode, payload);
@@ -76,20 +87,13 @@ class ApiClient {
     } on ApiException {
       rethrow;
     } on TimeoutException catch (error) {
-      throw NetworkException(
-        'The server took too long to respond.',
-        cause: error,
-      );
+      throw NetworkException(NetworkFailureType.timeout, cause: error);
     } on http.ClientException catch (error) {
-      throw NetworkException(
-        'Could not connect to the server. Check your connection and try again.',
-        cause: error,
-      );
+      throw NetworkException(NetworkFailureType.connection, cause: error);
     } on FormatException catch (error) {
-      throw NetworkException(
-        'The server returned an invalid response.',
-        cause: error,
-      );
+      throw NetworkException(NetworkFailureType.invalidResponse, cause: error);
+    } on Exception catch (error) {
+      throw NetworkException(NetworkFailureType.unknown, cause: error);
     }
   }
 
@@ -111,42 +115,67 @@ class ApiClient {
     int statusCode,
     Map<String, dynamic> payload,
   ) {
-    final Object? rawErrors = payload['errors'];
     final Map<String, List<String>> errors = <String, List<String>>{};
 
-    if (rawErrors is Map) {
+    final Object? rawErrors = payload['errors'];
+
+    if (statusCode == 422 && rawErrors is Map) {
       for (final MapEntry<Object?, Object?> entry in rawErrors.entries) {
         final Object? value = entry.value;
 
         if (value is List) {
-          errors[_displayField(entry.key.toString())] = value
+          final List<String> messages = value
               .whereType<String>()
+              .where(_isSafeValidationMessage)
               .toList(growable: false);
+
+          if (messages.isNotEmpty) {
+            errors[_displayField(entry.key.toString())] = messages;
+          }
         } else if (value is String) {
-          errors[_displayField(entry.key.toString())] = [value];
+          if (_isSafeValidationMessage(value)) {
+            errors[_displayField(entry.key.toString())] = [value];
+          }
         }
       }
     }
 
-    final Object? rawMessage = payload['message'];
-
     return ApiException(
       statusCode: statusCode,
-      message: rawMessage is String && rawMessage.isNotEmpty
-          ? rawMessage
-          : _messageForStatus(statusCode),
+      message: _messageForStatus(statusCode),
       fieldErrors: errors,
     );
   }
 
   static String _messageForStatus(int statusCode) {
     return switch (statusCode) {
-      401 => 'Your session has expired. Please sign in again.',
-      403 => 'You are not allowed to perform this action.',
+      401 =>
+        'Email or password is incorrect. Check your details and try again.',
+      403 => 'You do not have permission to perform this action.',
       422 => 'Please check the information you entered.',
-      >= 500 => 'The service is temporarily unavailable. Try again shortly.',
-      _ => 'The request could not be completed.',
+      >= 500 =>
+        'The service is temporarily unavailable. Please try again shortly.',
+      _ => 'We could not complete that request. Please try again.',
     };
+  }
+
+  static bool _isSafeValidationMessage(String value) {
+    final String normalized = value.toLowerCase();
+    const List<String> internalMarkers = [
+      'sqlstate',
+      'stack trace',
+      'exception',
+      'database',
+      '.php',
+      '/var/',
+      r'\app\',
+      'select ',
+      'insert ',
+      'update ',
+      'delete ',
+    ];
+
+    return !internalMarkers.any(normalized.contains);
   }
 
   static String _displayField(String field) {
