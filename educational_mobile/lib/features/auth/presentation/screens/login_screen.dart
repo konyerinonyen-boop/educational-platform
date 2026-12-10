@@ -5,7 +5,6 @@ import '../../state/auth_controller.dart';
 import '../../state/auth_scope.dart';
 import '../../state/auth_state.dart';
 import '../widgets/auth_page_scaffold.dart';
-import '../widgets/google_identity_button.dart';
 import 'forgot_password_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -47,6 +46,7 @@ class _LoginScreenState extends State<LoginScreen> {
               style: theme.textTheme.bodyLarge,
             ),
             const SizedBox(height: AppSpacing.xl),
+
             AppTextField(
               label: 'Email address',
               controller: _email,
@@ -56,9 +56,12 @@ class _LoginScreenState extends State<LoginScreen> {
               enabled: !state.isLoading,
               validator: _emailValidator,
             ),
+
             if (state.fieldErrors['email']?.firstOrNull case final error?)
               _fieldError(context, error),
+
             const SizedBox(height: AppSpacing.md),
+
             AppTextField(
               label: 'Password',
               controller: _password,
@@ -70,8 +73,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   ? 'Enter your password.'
                   : null,
             ),
+
             if (state.fieldErrors['password']?.firstOrNull case final error?)
               _fieldError(context, error),
+
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(
@@ -85,43 +90,15 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: const Text('Forgot password?'),
               ),
             ),
+
             const SizedBox(height: AppSpacing.md),
+
             AppButton(
               label: 'Sign in',
               icon: Icons.login,
               expand: true,
               isLoading: state.isLoading,
               onPressed: state.isLoading ? null : () => _submit(auth),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            const Row(
-              children: [
-                Expanded(child: Divider()),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                  child: Text('OR'),
-                ),
-                Expanded(child: Divider()),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            GoogleIdentityButton(
-              label: 'Continue with Google',
-              onIdToken: (String idToken) async {
-                final NavigatorState navigator = Navigator.of(context);
-                final bool signedIn = await auth.loginWithGoogle(idToken);
-                if (!signedIn || !navigator.mounted) {
-                  return;
-                }
-
-                navigator.popUntil((route) => route.isFirst);
-              },
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'Your Google identity is verified by EduPlatform before an account is created or linked.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
             ),
           ],
         ),

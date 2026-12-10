@@ -14,6 +14,8 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
+use App\Notifications\QueuedResetPassword;
+use App\Notifications\QueuedVerifyEmail;
 
 #[Fillable(['name', 'first_name', 'last_name', 'email', 'phone', 'password', 'status'])]
 #[Hidden(['password', 'remember_token'])]
@@ -40,6 +42,20 @@ class User extends Authenticatable implements MustVerifyEmail
             $this->last_name,
         ])) ?: (string) $this->name);
     }
+
+    public function sendEmailVerificationNotification(): void
+{
+    $this->notify(
+        (new QueuedVerifyEmail())->onQueue('emails')
+    );
+}
+
+public function sendPasswordResetNotification($token): void
+{
+    $this->notify(
+        (new QueuedResetPassword($token))->onQueue('emails')
+    );
+}
 
     public function studentProfile(): HasOne
     {

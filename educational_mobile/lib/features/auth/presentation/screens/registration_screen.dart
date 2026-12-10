@@ -18,12 +18,15 @@ class RegistrationScreen extends StatefulWidget {
 
 class _RegistrationScreenState extends State<RegistrationScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+
   final TextEditingController _firstName = TextEditingController();
   final TextEditingController _lastName = TextEditingController();
   final TextEditingController _email = TextEditingController();
   final TextEditingController _phone = TextEditingController();
   final TextEditingController _password = TextEditingController();
-  final TextEditingController _passwordConfirmation = TextEditingController();
+  final TextEditingController _passwordConfirmation =
+      TextEditingController();
+
   final TextEditingController _schoolName = TextEditingController();
   final TextEditingController _educationLevel = TextEditingController();
   final TextEditingController _bio = TextEditingController();
@@ -31,6 +34,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   final TextEditingController _yearsExperience = TextEditingController();
   final TextEditingController _subjects = TextEditingController();
   final TextEditingController _tutorialName = TextEditingController();
+
   DateTime? _dateOfBirth;
 
   @override
@@ -73,26 +77,34 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
               'Create your ${widget.accountType.label.toLowerCase()} account',
               style: theme.textTheme.headlineSmall,
             ),
+
             const SizedBox(height: AppSpacing.sm),
+
             Text(
               'Enter your details below. Your account type is validated and assigned by the platform.',
               style: theme.textTheme.bodyLarge,
             ),
+
             const SizedBox(height: AppSpacing.xl),
+
             _field(
               label: 'First name',
               controller: _firstName,
               errorKey: 'first_name',
               required: true,
             ),
+
             const SizedBox(height: AppSpacing.md),
+
             _field(
               label: 'Last name',
               controller: _lastName,
               errorKey: 'last_name',
               required: true,
             ),
+
             const SizedBox(height: AppSpacing.md),
+
             _field(
               label: 'Email address',
               controller: _email,
@@ -101,7 +113,9 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
               required: true,
               prefixIcon: Icons.alternate_email,
             ),
+
             const SizedBox(height: AppSpacing.md),
+
             _field(
               label: 'Phone number (optional)',
               controller: _phone,
@@ -109,10 +123,14 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
               keyboardType: TextInputType.phone,
               prefixIcon: Icons.phone_outlined,
             ),
+
             if (widget.accountType == AccountType.student) ...[
               const SizedBox(height: AppSpacing.lg),
+
               _sectionTitle(context, 'Study profile'),
+
               const SizedBox(height: AppSpacing.md),
+
               OutlinedButton.icon(
                 onPressed: state.isLoading ? null : _selectDateOfBirth,
                 icon: const Icon(Icons.calendar_today_outlined),
@@ -122,38 +140,51 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                       : 'Date of birth · ${_formatDate(_dateOfBirth!)}',
                 ),
               ),
+
               if (state.fieldErrors['date_of_birth'] case final errors?)
                 _fieldError(context, errors.first),
+
               const SizedBox(height: AppSpacing.md),
+
               _field(
                 label: 'School name (optional)',
                 controller: _schoolName,
                 errorKey: 'school_name',
               ),
+
               const SizedBox(height: AppSpacing.md),
+
               _field(
                 label: 'Education level (optional)',
                 controller: _educationLevel,
                 errorKey: 'education_level',
               ),
             ],
+
             if (widget.accountType == AccountType.teacher) ...[
               const SizedBox(height: AppSpacing.lg),
+
               _sectionTitle(context, 'Teaching profile'),
+
               const SizedBox(height: AppSpacing.md),
+
               _field(
                 label: 'Short bio (optional)',
                 controller: _bio,
                 errorKey: 'bio',
                 maxLines: 4,
               ),
+
               const SizedBox(height: AppSpacing.md),
+
               _field(
                 label: 'Qualification (optional)',
                 controller: _qualification,
                 errorKey: 'qualification',
               ),
+
               const SizedBox(height: AppSpacing.md),
+
               _field(
                 label: 'Years of experience (optional)',
                 controller: _yearsExperience,
@@ -161,7 +192,9 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 keyboardType: TextInputType.number,
                 validator: _validateYearsExperience,
               ),
+
               const SizedBox(height: AppSpacing.md),
+
               _field(
                 label: 'Subjects (comma separated)',
                 hint: 'Mathematics, Physics',
@@ -169,10 +202,14 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 errorKey: 'subjects',
               ),
             ],
+
             if (widget.accountType == AccountType.tutorialOwner) ...[
               const SizedBox(height: AppSpacing.lg),
+
               _sectionTitle(context, 'Tutorial centre'),
+
               const SizedBox(height: AppSpacing.md),
+
               _field(
                 label: 'Tutorial centre name',
                 controller: _tutorialName,
@@ -181,7 +218,9 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 prefixIcon: Icons.apartment_outlined,
               ),
             ],
+
             const SizedBox(height: AppSpacing.xl),
+
             _field(
               label: 'Password',
               controller: _password,
@@ -190,7 +229,9 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
               isPassword: true,
               validator: _validatePassword,
             ),
+
             const SizedBox(height: AppSpacing.md),
+
             AppTextField(
               label: 'Confirm password',
               controller: _passwordConfirmation,
@@ -204,10 +245,13 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 return null;
               },
             ),
+
             if (state.fieldErrors['password_confirmation']?.firstOrNull
                 case final error?)
               _fieldError(context, error),
+
             const SizedBox(height: AppSpacing.xl),
+
             AppButton(
               label: 'Create account',
               icon: Icons.arrow_forward,
@@ -215,7 +259,9 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
               isLoading: state.isLoading,
               onPressed: state.isLoading ? null : () => _submit(auth),
             ),
+
             const SizedBox(height: AppSpacing.md),
+
             Text(
               'By continuing, you agree to use your own details. Account permissions are assigned by the server.',
               textAlign: TextAlign.center,
@@ -261,14 +307,17 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
             if (errorKey == 'email' &&
                 value != null &&
-                !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value.trim())) {
+                !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                    .hasMatch(value.trim())) {
               return 'Enter a valid email address.';
             }
 
             return validator?.call(value);
           },
         ),
-        if (serverError != null) _fieldError(context, serverError),
+
+        if (serverError != null)
+          _fieldError(context, serverError),
       ],
     );
   }
@@ -296,7 +345,10 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   }
 
   Widget _sectionTitle(BuildContext context, String title) {
-    return Text(title, style: Theme.of(context).textTheme.titleLarge);
+    return Text(
+      title,
+      style: Theme.of(context).textTheme.titleLarge,
+    );
   }
 
   Widget _fieldError(BuildContext context, String message) {
@@ -304,14 +356,16 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       padding: const EdgeInsets.only(top: AppSpacing.xs),
       child: Text(
         message,
-        style: Theme.of(context).textTheme.bodySmall
-            ?.copyWith(color: Theme.of(context).colorScheme.error),
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.error,
+            ),
       ),
     );
   }
 
   Future<void> _selectDateOfBirth() async {
     final DateTime today = DateTime.now();
+
     final DateTime? date = await showDatePicker(
       context: context,
       initialDate:
@@ -339,20 +393,31 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       'email': _email.text.trim(),
       'password': _password.text,
       'password_confirmation': _passwordConfirmation.text,
-      if (_phone.text.trim().isNotEmpty) 'phone': _phone.text.trim(),
+
+      if (_phone.text.trim().isNotEmpty)
+        'phone': _phone.text.trim(),
+
       if (widget.accountType == AccountType.student) ...{
-        if (_dateOfBirth != null) 'date_of_birth': _formatDate(_dateOfBirth!),
+        if (_dateOfBirth != null)
+          'date_of_birth': _formatDate(_dateOfBirth!),
+
         if (_schoolName.text.trim().isNotEmpty)
           'school_name': _schoolName.text.trim(),
+
         if (_educationLevel.text.trim().isNotEmpty)
           'education_level': _educationLevel.text.trim(),
       },
+
       if (widget.accountType == AccountType.teacher) ...{
-        if (_bio.text.trim().isNotEmpty) 'bio': _bio.text.trim(),
+        if (_bio.text.trim().isNotEmpty)
+          'bio': _bio.text.trim(),
+
         if (_qualification.text.trim().isNotEmpty)
           'qualification': _qualification.text.trim(),
+
         if (_yearsExperience.text.trim().isNotEmpty)
           'years_experience': int.parse(_yearsExperience.text.trim()),
+
         if (_subjects.text.trim().isNotEmpty)
           'subjects': _subjects.text
               .split(',')
@@ -361,6 +426,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
               .toSet()
               .toList(),
       },
+
       if (widget.accountType == AccountType.tutorialOwner)
         'tutorial_name': _tutorialName.text.trim(),
     };
@@ -375,6 +441,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   static String _formatDate(DateTime date) {
     final String month = date.month.toString().padLeft(2, '0');
     final String day = date.day.toString().padLeft(2, '0');
+
     return '${date.year}-$month-$day';
   }
 }
