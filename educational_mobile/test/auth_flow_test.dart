@@ -44,6 +44,23 @@ void main() {
     expect(find.textContaining('server-issued invitation'), findsOneWidget);
   });
 
+  testWidgets('Google accounts are routed to account onboarding', (
+    tester,
+  ) async {
+    final AuthController controller = AuthController(
+      _FakeAuthenticationRepository(user: _googleUser),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(MyApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Complete your account'), findsOneWidget);
+    expect(find.text('Student'), findsOneWidget);
+    expect(find.text('Teacher'), findsOneWidget);
+    expect(find.text('Tutorial owner'), findsOneWidget);
+  });
+
   testWidgets('authentication errors use one app-level popup', (tester) async {
     final AuthController controller = AuthController(
       _FakeAuthenticationRepository(
@@ -121,6 +138,48 @@ void main() {
     },
   );
 
+  test(
+    'unexpected onboarding errors clear loading without revealing details',
+    () async {
+      final AuthController controller = AuthController(
+        _FakeAuthenticationRepository(
+          onboardingError: StateError('database password should not escape'),
+        ),
+      );
+
+      final bool completed = await controller.completeOnboarding({
+        'account_type': 'teacher',
+      });
+
+      expect(completed, isFalse);
+      expect(controller.state.isLoading, isFalse);
+      expect(
+        controller.state.errorMessage,
+        'Something went wrong. Please try again.',
+      );
+      controller.dispose();
+    },
+  );
+
+  test(
+    'Google login sends the ID token to the repository and updates auth state',
+    () async {
+      final _FakeAuthenticationRepository repository =
+          _FakeAuthenticationRepository(user: _googleUser);
+      final AuthController controller = AuthController(repository);
+
+      final bool signedIn = await controller.loginWithGoogle(
+        'verified-id-token',
+      );
+
+      expect(signedIn, isTrue);
+      expect(repository.lastGoogleIdToken, 'verified-id-token');
+      expect(controller.state.user?.onboardingRequired, isTrue);
+      expect(controller.state.isLoading, isFalse);
+      controller.dispose();
+    },
+  );
+
   test('401 login failure keeps the session and shows safe guidance', () async {
     final _FakeAuthenticationRepository repository =
         _FakeAuthenticationRepository(
@@ -150,17 +209,31 @@ final AuthUser _teacherUser = AuthUser(
   emailVerifiedAt: DateTime.utc(2026, 12, 8),
 );
 
+final AuthUser _googleUser = AuthUser(
+  id: 21,
+  name: 'Google User',
+  firstName: 'Google',
+  lastName: 'User',
+  email: 'google@example.test',
+  roles: const [],
+  onboardingRequired: true,
+  emailVerifiedAt: DateTime.utc(2026, 12, 8),
+);
+
 class _FakeAuthenticationRepository implements AuthenticationRepository {
   _FakeAuthenticationRepository({
     this.user,
     this.registerError,
     this.loginError,
+    this.onboardingError,
   });
 
   final AuthUser? user;
   final Object? registerError;
   final Object? loginError;
+  final Object? onboardingError;
   Map<String, dynamic>? lastRegistration;
+  String? lastGoogleIdToken;
   int clearTokenCalls = 0;
 
   @override
@@ -184,6 +257,37 @@ class _FakeAuthenticationRepository implements AuthenticationRepository {
 
     return user ?? _teacherUser;
   }
+
+  @override
+  Future<AuthUser> loginWithGoogle(String idToken) async {
+    lastGoogleIdToken = idToken;
+    return user ?? _teacherUser;
+  }
+
+  @override
+  Future<AuthUser> linkGoogle(String idToken) async {
+    return user ?? _teacherUser;
+  }
+
+  @override
+  Future<AuthUser> completeOnboarding(Map<String, dynamic> attributes) async {
+    if (onboardingError != null) {
+      throw onboardingError!;
+    }
+
+    return user ?? _teacherUser;
+  }
+
+  @override
+  Future<void> forgotPassword(String email) async {}
+
+  @override
+  Future<void> resetPassword({
+    required String email,
+    required String token,
+    required String password,
+    required String passwordConfirmation,
+  }) async {}
 
   @override
   Future<AuthUser> restoreSession() async {

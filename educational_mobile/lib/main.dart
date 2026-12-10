@@ -5,8 +5,10 @@ import 'core/storage/secure_token_storage.dart';
 import 'design_system/app_theme.dart';
 import 'design_system/widgets/app_feedback.dart';
 import 'features/auth/data/repositories/authentication_repository.dart';
+import 'features/auth/data/repositories/tutorial_invitation_repository.dart';
 import 'features/auth/data/services/auth_api_service.dart';
-import 'features/auth/presentation/auth_gate.dart';
+import 'features/auth/data/services/tutorial_invitation_api_service.dart';
+import 'features/auth/presentation/app_link_entry_point.dart';
 import 'features/auth/state/auth_controller.dart';
 import 'features/auth/state/auth_scope.dart';
 import 'features/auth/state/auth_state.dart';
@@ -42,11 +44,13 @@ class _MyAppState extends State<MyApp> {
     if (_ownsController) {
       final ApiClient apiClient = ApiClient.configured();
       _ownedApiClient = apiClient;
+      final SecureTokenStorage tokenStorage = SecureTokenStorage();
 
       _controller = AuthController(
-        ApiAuthenticationRepository(
-          AuthApiService(apiClient),
-          SecureTokenStorage(),
+        ApiAuthenticationRepository(AuthApiService(apiClient), tokenStorage),
+        tutorialInvitationRepository: ApiTutorialInvitationRepository(
+          TutorialInvitationApiService(apiClient),
+          tokenStorage,
         ),
       );
     } else {
@@ -141,7 +145,8 @@ class _MyAppState extends State<MyApp> {
         darkTheme: AppTheme.dark,
         themeMode: ThemeMode.system,
         navigatorObservers: [AppFeedbackNavigatorObserver(_feedbackService)],
-        home: const AuthGate(),
+        home: const AppLinkEntryPoint(),
+        onGenerateRoute: AppLinkEntryPoint.routeFor,
         builder: (BuildContext context, Widget? child) {
           return AppFeedbackHost(
             service: _feedbackService,

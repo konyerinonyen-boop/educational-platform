@@ -10,6 +10,21 @@ abstract interface class AuthenticationRepository {
 
   Future<AuthUser> login({required String email, required String password});
 
+  Future<AuthUser> loginWithGoogle(String idToken);
+
+  Future<AuthUser> linkGoogle(String idToken);
+
+  Future<AuthUser> completeOnboarding(Map<String, dynamic> attributes);
+
+  Future<void> forgotPassword(String email);
+
+  Future<void> resetPassword({
+    required String email,
+    required String token,
+    required String password,
+    required String passwordConfirmation,
+  });
+
   Future<AuthUser> restoreSession();
 
   Future<void> logout();
@@ -42,13 +57,45 @@ class ApiAuthenticationRepository implements AuthenticationRepository {
       password: password,
     );
 
-    try {
-      await _tokenStorage.write(session.token);
-    } on Exception catch (error) {
-      throw NetworkException(NetworkFailureType.secureStorage, cause: error);
-    }
-
+    await _saveToken(session.token);
     return session.user;
+  }
+
+  @override
+  Future<AuthUser> loginWithGoogle(String idToken) async {
+    final AuthenticatedSession session = await _api.loginWithGoogle(idToken);
+    await _saveToken(session.token);
+    return session.user;
+  }
+
+  @override
+  Future<AuthUser> linkGoogle(String idToken) async {
+    final String token = await _requiredSavedToken();
+    return _api.linkGoogle(idToken: idToken, bearerToken: token);
+  }
+
+  @override
+  Future<AuthUser> completeOnboarding(Map<String, dynamic> attributes) async {
+    final String token = await _requiredSavedToken();
+    return _api.completeOnboarding(attributes: attributes, bearerToken: token);
+  }
+
+  @override
+  Future<void> forgotPassword(String email) => _api.forgotPassword(email);
+
+  @override
+  Future<void> resetPassword({
+    required String email,
+    required String token,
+    required String password,
+    required String passwordConfirmation,
+  }) {
+    return _api.resetPassword(
+      email: email,
+      token: token,
+      password: password,
+      passwordConfirmation: passwordConfirmation,
+    );
   }
 
   @override
@@ -97,18 +144,31 @@ class ApiAuthenticationRepository implements AuthenticationRepository {
 
   @override
   Future<void> resendVerificationNotification() async {
-    final String? token = await _tokenStorage.read();
-
-    if (token == null || token.isEmpty) {
-      throw const ApiException(
-        statusCode: 401,
-        message: 'Sign in before requesting a verification email.',
-      );
-    }
-
+    final String token = await _requiredSavedToken();
     await _api.resendVerificationNotification(token);
   }
 
   @override
   Future<void> clearToken() => _tokenStorage.delete();
+
+  Future<String> _requiredSavedToken() async {
+    final String? token = await _tokenStorage.read();
+
+    if (token == null || token.isEmpty) {
+      throw const ApiException(
+        statusCode: 401,
+        message: 'Your session has expired. Please sign in again.',
+      );
+    }
+
+    return token;
+  }
+
+  Future<void> _saveToken(String token) async {
+    try {
+      await _tokenStorage.write(token);
+    } on Exception catch (error) {
+      throw NetworkException(NetworkFailureType.secureStorage, cause: error);
+    }
+  }
 }

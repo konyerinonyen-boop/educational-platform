@@ -5,6 +5,7 @@ import '../../data/models/auth_user.dart';
 import '../../state/auth_controller.dart';
 import '../../state/auth_scope.dart';
 import '../../state/auth_state.dart';
+import '../widgets/google_identity_button.dart';
 
 class AuthenticatedAccountScreen extends StatelessWidget {
   const AuthenticatedAccountScreen({required this.user, super.key});
@@ -16,7 +17,6 @@ class AuthenticatedAccountScreen extends StatelessWidget {
     final AuthController auth = AuthScope.of(context);
     final AuthState state = auth.state;
     final ThemeData theme = Theme.of(context);
-    final String accountType = _accountTypeLabel(user.roles);
 
     return Scaffold(
       appBar: AppBar(
@@ -56,7 +56,12 @@ class AuthenticatedAccountScreen extends StatelessWidget {
                   const SizedBox(height: AppSpacing.md),
                   _AccountDetail(label: 'Email', value: user.email),
                   const SizedBox(height: AppSpacing.md),
-                  _AccountDetail(label: 'Account type', value: accountType),
+                  _AccountDetail(
+                    label: 'Capabilities',
+                    value: user.roles.isEmpty
+                        ? 'None assigned'
+                        : user.roles.map(_roleLabel).join(' · '),
+                  ),
                   const SizedBox(height: AppSpacing.md),
                   Row(
                     children: [
@@ -73,6 +78,14 @@ class AuthenticatedAccountScreen extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (!user.isActive) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    AppStatusBadge(
+                      label: 'Account ${user.status}',
+                      tone: AppStatusTone.warning,
+                      icon: Icons.warning_amber_outlined,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -121,34 +134,121 @@ class AuthenticatedAccountScreen extends StatelessWidget {
                 ),
               ),
             ],
+            const SizedBox(height: AppSpacing.lg),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Linked accounts', style: theme.textTheme.titleLarge),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    user.linkedProviders.contains('google')
+                        ? 'Google is linked to this account.'
+                        : 'Link Google to sign in with it next time.',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  if (!user.linkedProviders.contains('google')) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    AppButton(
+                      label: 'Link Google account',
+                      variant: AppButtonVariant.outlined,
+                      expand: true,
+                      onPressed: state.isLoading
+                          ? null
+                          : () => showModalBottomSheet<void>(
+                              context: context,
+                              isScrollControlled: true,
+                              builder: (BuildContext sheetContext) => Padding(
+                                padding: const EdgeInsets.all(AppSpacing.lg),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Link a Google account',
+                                      style: Theme.of(sheetContext)
+                                          .textTheme
+                                          .titleLarge,
+                                    ),
+                                    const SizedBox(height: AppSpacing.md),
+                                    GoogleIdentityButton(
+                                      label: 'Continue with Google',
+                                      onIdToken: (String idToken) async {
+                                        final bool linked = await auth
+                                            .linkGoogleAccount(idToken);
+                                        if (linked && sheetContext.mounted) {
+                                          Navigator.of(sheetContext).pop();
+                                        }
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (user.tutorialMemberships.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.lg),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Tutorial memberships',
+                      style: theme.textTheme.titleLarge,
+                    ),
+                    for (final membership in user.tutorialMemberships) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      _AccountDetail(
+                        label: membership.tutorialName ?? 'Tutorial',
+                        value:
+                            '${_roleLabel(membership.role)} · ${membership.status}',
+                      ),
+                    ],
+                    if (user.ownedTutorials.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.lg),
+                      AppCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Tutorials you own',
+                              style: theme.textTheme.titleLarge,
+                            ),
+                            for (final tutorial in user.ownedTutorials) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              _AccountDetail(
+                                label: tutorial.name,
+                                value: tutorial.status,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
 
-  static String _accountTypeLabel(List<String> roles) {
-    if (roles.contains('student')) {
-      return 'Student';
-    }
+  static String _roleLabel(String role) {
+    return role
+        .split('_')
+        .map((String part) {
+          if (part.isEmpty) {
+            return part;
+          }
 
-    if (roles.contains('teacher')) {
-      return 'Teacher';
-    }
-
-    if (roles.contains('tutorial_owner')) {
-      return 'Tutorial owner';
-    }
-
-    if (roles.contains('tutorial_staff')) {
-      return 'Tutorial staff';
-    }
-
-    if (roles.contains('platform_admin')) {
-      return 'Platform administrator';
-    }
-
-    return roles.isEmpty ? 'Account' : roles.first;
+          return '${part[0].toUpperCase()}${part.substring(1)}';
+        })
+        .join(' ');
   }
 }
 

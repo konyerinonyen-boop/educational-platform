@@ -5,6 +5,7 @@ import '../state/auth_scope.dart';
 import '../state/auth_state.dart';
 import 'screens/authenticated_account_screen.dart';
 import 'screens/email_verification_screen.dart';
+import 'screens/google_onboarding_screen.dart';
 import 'screens/welcome_screen.dart';
 
 class AuthGate extends StatefulWidget {
@@ -39,6 +40,10 @@ class _AuthGateState extends State<AuthGate> {
 
       if (!user.isEmailVerified) {
         return const EmailVerificationScreen();
+      }
+
+      if (user.onboardingRequired) {
+        return const GoogleOnboardingScreen();
       }
 
       return AuthenticatedAccountScreen(user: user);

@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
-})->middleware('auth:sanctum');
+})->middleware(['auth:sanctum', 'active', 'verified']);
 
 Route::prefix('v1')->group(function () {
     Route::prefix('auth')->group(function () {
@@ -35,10 +35,10 @@ Route::prefix('v1')->group(function () {
     Route::prefix('invitations')->controller(TutorialInvitationController::class)->group(function () {
         Route::get('/{token}', 'show')->name('api.v1.invitations.show');
         Route::post('/{token}/register', 'register')->middleware('throttle:6,1');
-        Route::post('/{token}/accept', 'accept')->middleware('auth:sanctum');
+        Route::post('/{token}/accept', 'accept')->middleware(['auth:sanctum', 'active', 'verified']);
     });
 
-    Route::middleware('auth:sanctum')->group(function () {
+    Route::middleware(['auth:sanctum', 'active', 'verified'])->group(function () {
         Route::post('/tutorials/{tutorial}/invitations', [TutorialInvitationController::class, 'store']);
         Route::delete('/tutorials/{tutorial}/invitations/{invitation}', [TutorialInvitationController::class, 'destroy']);
     });

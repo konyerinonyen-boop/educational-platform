@@ -33,7 +33,7 @@ class EloquentUserRepository implements UserRepositoryInterface
     public function findWithAuthenticationRelations(int $id): ?User
     {
         return User::query()
-            ->with(['roles', 'studentProfile', 'teacherProfile', 'ownedTutorials', 'tutorialMemberships.tutorial'])
+            ->with(['roles', 'studentProfile', 'teacherProfile', 'socialAccounts', 'ownedTutorials', 'tutorialMemberships.tutorial'])
             ->find($id);
     }
 

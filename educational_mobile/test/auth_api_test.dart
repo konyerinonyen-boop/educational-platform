@@ -4,13 +4,48 @@ import 'dart:convert';
 import 'package:educational_mobile/core/network/api_client.dart';
 import 'package:educational_mobile/core/network/api_exception.dart';
 import 'package:educational_mobile/core/storage/token_storage.dart';
+import 'package:educational_mobile/features/auth/data/models/auth_user.dart';
 import 'package:educational_mobile/features/auth/data/repositories/authentication_repository.dart';
 import 'package:educational_mobile/features/auth/data/services/auth_api_service.dart';
+import 'package:educational_mobile/features/auth/data/services/tutorial_invitation_api_service.dart';
+import 'package:educational_mobile/features/auth/data/repositories/tutorial_invitation_repository.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('authenticated user parses capabilities and tutorial memberships', () {
+    final AuthUser user = AuthUser.fromJson({
+      ..._userJson(roles: ['student', 'teacher']),
+      'status': 'active',
+      'onboarding_required': false,
+      'linked_providers': ['google'],
+      'owned_tutorials': [
+        {
+          'id': 5,
+          'name': 'JAMB Tutorials',
+          'slug': 'jamb-tutorials',
+          'status': 'active',
+        },
+      ],
+      'tutorial_memberships': [
+        {
+          'tutorial_id': 6,
+          'tutorial_name': 'Physics Club',
+          'role': 'teacher',
+          'status': 'active',
+          'joined_at': '2026-12-08T10:00:00Z',
+        },
+      ],
+    });
+
+    expect(user.roles, ['student', 'teacher']);
+    expect(user.onboardingRequired, isFalse);
+    expect(user.linkedProviders, ['google']);
+    expect(user.ownedTutorials.single.name, 'JAMB Tutorials');
+    expect(user.tutorialMemberships.single.tutorialName, 'Physics Club');
+  });
+
   test(
     'registration posts the selected account type and returns user data',
     () async {
@@ -75,6 +110,173 @@ void main() {
             ),
       ),
     );
+  });
+
+  test(
+    'Google login sends only the verified ID token and persists API token',
+    () async {
+      final _MemoryTokenStorage storage = _MemoryTokenStorage();
+      late http.Request request;
+      final AuthenticationRepository repository = _repository(
+        storage: storage,
+        handler: (receivedRequest) async {
+          request = receivedRequest;
+          return _jsonResponse(_loginResponse(), 200);
+        },
+      );
+
+      await repository.loginWithGoogle('signed-google-id-token');
+
+      expect(request.url.path, '/api/v1/auth/google');
+      expect(jsonDecode(request.body), {'id_token': 'signed-google-id-token'});
+      expect(storage.value, 'plain-sanctum-token');
+    },
+  );
+
+  test(
+    'Google linking sends the Sanctum token and selected Google ID token',
+    () async {
+      final _MemoryTokenStorage storage = _MemoryTokenStorage()
+        ..value = 'plain-sanctum-token';
+      late http.Request request;
+      final AuthenticationRepository repository = _repository(
+        storage: storage,
+        handler: (receivedRequest) async {
+          request = receivedRequest;
+          return _successResponse(
+            data: {
+              'user': _userJson(roles: ['student']),
+            },
+          ).toResponse();
+        },
+      );
+
+      await repository.linkGoogle('signed-google-id-token');
+
+      expect(request.url.path, '/api/v1/auth/google/link');
+      expect(request.headers['authorization'], 'Bearer plain-sanctum-token');
+      expect(jsonDecode(request.body), {'id_token': 'signed-google-id-token'});
+    },
+  );
+
+  test(
+    'onboarding uses the authenticated endpoint and preserves capabilities',
+    () async {
+      final _MemoryTokenStorage storage = _MemoryTokenStorage()
+        ..value = 'plain-sanctum-token';
+      late http.Request request;
+      final AuthenticationRepository repository = _repository(
+        storage: storage,
+        handler: (receivedRequest) async {
+          request = receivedRequest;
+          return _jsonResponse(
+            _successResponse(
+              data: {
+                'user': _userJson(roles: ['student', 'teacher']),
+              },
+            ),
+            200,
+          );
+        },
+      );
+
+      final user = await repository.completeOnboarding({
+        'account_type': 'teacher',
+        'subjects': ['Mathematics'],
+      });
+
+      expect(request.url.path, '/api/v1/auth/onboarding');
+      expect(request.headers['authorization'], 'Bearer plain-sanctum-token');
+      expect(user.roles, ['student', 'teacher']);
+    },
+  );
+
+  test(
+    'password recovery posts only required reset fields to Laravel endpoints',
+    () async {
+      final List<http.Request> requests = [];
+      var requestCount = 0;
+      final AuthenticationRepository repository = _repository(
+        storage: _MemoryTokenStorage(),
+        handler: (request) async {
+          requests.add(request);
+          requestCount++;
+          return _jsonResponse(
+            _successResponse(data: null),
+            requestCount == 1 ? 202 : 200,
+          );
+        },
+      );
+
+      await repository.forgotPassword('ada@example.test');
+      await repository.resetPassword(
+        email: 'ada@example.test',
+        token: 'signed-reset-token',
+        password: 'a-new-secret',
+        passwordConfirmation: 'a-new-secret',
+      );
+
+      expect(requests[0].url.path, '/api/v1/auth/forgot-password');
+      expect(jsonDecode(requests[0].body), {'email': 'ada@example.test'});
+      expect(requests[1].url.path, '/api/v1/auth/reset-password');
+      expect(jsonDecode(requests[1].body), {
+        'email': 'ada@example.test',
+        'token': 'signed-reset-token',
+        'password': 'a-new-secret',
+        'password_confirmation': 'a-new-secret',
+      });
+    },
+  );
+
+  test('invitation preview and acceptance use the backend routes', () async {
+    final _MemoryTokenStorage storage = _MemoryTokenStorage()
+      ..value = 'plain-sanctum-token';
+    final List<http.Request> requests = [];
+    final ApiClient client = ApiClient(
+      baseUrl: 'https://api.example.test',
+      client: MockClient((request) async {
+        requests.add(request);
+        if (request.method == 'GET') {
+          return _jsonResponse(
+            _successResponse(
+              data: {
+                'tutorial': {'id': 5, 'name': 'JAMB Tutorials'},
+                'role': 'teacher',
+                'expires_at': null,
+              },
+            ),
+            200,
+          );
+        }
+
+        return _jsonResponse(
+          _successResponse(
+            data: {
+              'tutorial_id': 5,
+              'tutorial_name': 'JAMB Tutorials',
+              'role': 'teacher',
+              'status': 'active',
+            },
+          ),
+          200,
+        );
+      }),
+    );
+    final TutorialInvitationRepository invitations =
+        ApiTutorialInvitationRepository(
+          TutorialInvitationApiService(client),
+          storage,
+        );
+
+    final preview = await invitations.preview('invite-token');
+    final accepted = await invitations.accept('invite-token');
+
+    expect(preview.tutorialName, 'JAMB Tutorials');
+    expect(preview.role, 'teacher');
+    expect(requests[0].url.path, '/api/v1/invitations/invite-token');
+    expect(requests[1].url.path, '/api/v1/invitations/invite-token/accept');
+    expect(requests[1].headers['authorization'], 'Bearer plain-sanctum-token');
+    expect(accepted.tutorialId, 5);
   });
 
   test('Laravel validation errors are mapped to field messages', () async {
@@ -369,6 +571,12 @@ Map<String, dynamic> _loginResponse() {
 
 Map<String, dynamic> _successResponse({required Object? data}) {
   return {'success': true, 'message': 'ok', 'data': data};
+}
+
+extension on Map<String, dynamic> {
+  http.Response toResponse([int statusCode = 200]) {
+    return _jsonResponse(this, statusCode);
+  }
 }
 
 Map<String, dynamic> _userJson({required List<String> roles}) {

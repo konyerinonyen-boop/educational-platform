@@ -151,7 +151,8 @@ class ApiClient {
     return switch (statusCode) {
       401 =>
         'Email or password is incorrect. Check your details and try again.',
-      403 => 'You do not have permission to perform this action.',
+      403 => 'Your account cannot access this feature. Check your account status or contact support.',
+      409 => 'This request conflicts with the current account state. Sign in to the existing account or check whether it is already linked.',
       422 => 'Please check the information you entered.',
       >= 500 =>
         'The service is temporarily unavailable. Please try again shortly.',

@@ -268,6 +268,57 @@ class AuthApiTest extends TestCase
             ->assertJsonMissingPath('data.user.teacher_profile.created_at');
     }
 
+    public function test_me_includes_linked_identity_providers_without_exposing_provider_ids(): void
+    {
+        $user = User::factory()->create();
+        $user->socialAccounts()->create([
+            'provider' => 'google',
+            'provider_user_id' => 'private-provider-id',
+            'email' => $user->email,
+        ]);
+        $token = $user->createToken('test')->plainTextToken;
+
+        $this->withToken($token)
+            ->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.user.linked_providers.0', 'google')
+            ->assertJsonMissing(['provider_user_id' => 'private-provider-id']);
+    }
+
+    public function test_unverified_users_can_retrieve_auth_status_but_cannot_accept_invitations(): void
+    {
+        Notification::fake();
+        $user = User::factory()->unverified()->create();
+        $token = $user->createToken('test')->plainTextToken;
+
+        $this->withToken($token)
+            ->getJson('/api/v1/auth/me')
+            ->assertOk();
+
+        $this->withToken($token)
+            ->postJson('/api/v1/invitations/some-token/accept')
+            ->assertForbidden();
+
+        $this->withToken($token)
+            ->getJson('/api/user')
+            ->assertForbidden();
+
+        $this->withToken($token)
+            ->postJson('/api/v1/auth/email/verification-notification')
+            ->assertAccepted();
+    }
+
+    public function test_suspended_users_cannot_use_protected_invitation_routes(): void
+    {
+        $user = User::factory()->create(['status' => 'suspended']);
+        $token = $user->createToken('test')->plainTextToken;
+
+        $this->withToken($token)
+            ->postJson('/api/v1/invitations/some-token/accept')
+            ->assertForbidden()
+            ->assertJsonPath('message', 'This account is not active.');
+    }
+
     public function test_signed_verification_link_marks_email_verified(): void
     {
         Event::fake([Verified::class]);

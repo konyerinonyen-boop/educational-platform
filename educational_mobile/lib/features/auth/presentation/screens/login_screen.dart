@@ -5,6 +5,7 @@ import '../../state/auth_controller.dart';
 import '../../state/auth_scope.dart';
 import '../../state/auth_state.dart';
 import '../widgets/auth_page_scaffold.dart';
+import '../widgets/google_identity_button.dart';
 import 'forgot_password_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -104,16 +105,21 @@ class _LoginScreenState extends State<LoginScreen> {
               ],
             ),
             const SizedBox(height: AppSpacing.lg),
-            AppButton(
+            GoogleIdentityButton(
               label: 'Continue with Google',
-              variant: AppButtonVariant.outlined,
-              icon: Icons.g_mobiledata,
-              expand: true,
-              onPressed: null,
+              onIdToken: (String idToken) async {
+                final NavigatorState navigator = Navigator.of(context);
+                final bool signedIn = await auth.loginWithGoogle(idToken);
+                if (!signedIn || !navigator.mounted) {
+                  return;
+                }
+
+                navigator.popUntil((route) => route.isFirst);
+              },
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              'Google sign-in will be available when the server supports verified OAuth credentials.',
+              'Your Google identity is verified by EduPlatform before an account is created or linked.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall,
             ),

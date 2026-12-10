@@ -15,6 +15,7 @@ class EmailVerificationScreen extends StatelessWidget {
     final AuthController auth = AuthScope.of(context);
     final AuthState state = auth.state;
     final bool hasSession = state.isAuthenticated;
+    final bool isVerified = state.user?.isEmailVerified ?? false;
     final String email = state.user?.email ?? state.registrationEmail ?? '';
     final ThemeData theme = Theme.of(context);
 
@@ -34,17 +35,28 @@ class EmailVerificationScreen extends StatelessWidget {
               color: theme.colorScheme.primary,
             ),
             const SizedBox(height: AppSpacing.lg),
-            Text('Check your inbox', style: theme.textTheme.headlineSmall),
+            Text(
+              isVerified ? 'Email verified' : 'Check your inbox',
+              style: theme.textTheme.headlineSmall,
+            ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              email.isEmpty
+              isVerified
+                  ? 'Your email address has been verified.'
+                  : email.isEmpty
                   ? 'Follow the signed verification link sent to your email address.'
                   : 'Follow the signed verification link sent to $email.',
               style: theme.textTheme.bodyLarge,
             ),
             const SizedBox(height: AppSpacing.md),
             const SizedBox(height: AppSpacing.lg),
-            if (hasSession) ...[
+            if (hasSession && isVerified) ...[
+              AppButton(
+                label: 'Continue',
+                expand: true,
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+            ] else if (hasSession) ...[
               AppButton(
                 label: 'Resend verification email',
                 icon: Icons.forward_to_inbox_outlined,

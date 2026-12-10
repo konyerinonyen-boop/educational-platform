@@ -31,6 +31,7 @@ class UserResource extends JsonResource
             'phone_verified_at' => $this->phone_verified_at?->toISOString(),
             'roles' => $this->whenLoaded('roles', fn () => $this->roles->pluck('name')->values()),
             'onboarding_required' => $this->whenLoaded('roles', fn () => $this->roles->isEmpty()),
+            'linked_providers' => $this->whenLoaded('socialAccounts', fn () => $this->socialAccounts->pluck('provider')->unique()->values()),
             'student_profile' => StudentProfileResource::make($this->whenLoaded('studentProfile')),
             'teacher_profile' => TeacherProfileResource::make($this->whenLoaded('teacherProfile')),
             'owned_tutorials' => $this->whenLoaded('ownedTutorials', fn () => $this->ownedTutorials->map(fn ($tutorial) => [
