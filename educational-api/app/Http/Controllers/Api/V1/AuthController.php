@@ -13,6 +13,7 @@ use App\Http\Requests\Api\V1\LoginRequest;
 use App\Http\Requests\Api\V1\RegisterRequest;
 use App\Http\Requests\Api\V1\ResetPasswordRequest;
 use App\Http\Resources\Api\V1\UserResource;
+use App\Http\Responses\Api\V1\EmailVerificationResultResponse;
 use App\Models\User;
 use App\Services\Authentication\AuthenticationService;
 use App\Services\Authentication\GoogleAuthenticationService;
@@ -20,6 +21,7 @@ use App\Services\Authentication\GoogleIdTokenVerifier;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
@@ -197,15 +199,15 @@ class AuthController extends Controller
         return $this->jsonResponse(true, 'Verification email sent.', null, 202);
     }
 
-    public function verifyEmail(int $id, string $hash): JsonResponse
+    public function verifyEmail(int $id, string $hash): Response
     {
         try {
             $this->authentication->verifyEmail($id, $hash);
         } catch (InvalidVerificationLinkException $exception) {
-            return $this->jsonResponse(false, $exception->getMessage(), null, 403);
+            return EmailVerificationResultResponse::failure($exception->getMessage());
         }
 
-        return $this->jsonResponse(true, 'Email address verified successfully.', null);
+        return EmailVerificationResultResponse::success(config('services.frontend.sign_in_url'));
     }
 
     /**

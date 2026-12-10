@@ -37,6 +37,7 @@ return [
 
     'frontend' => [
         'password_reset_url' => env('FRONTEND_PASSWORD_RESET_URL'),
+        'sign_in_url' => env('FRONTEND_SIGN_IN_URL'),
     ],
 
     'google' => [

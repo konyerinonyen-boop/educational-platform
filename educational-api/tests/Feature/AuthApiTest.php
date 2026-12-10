@@ -278,11 +278,12 @@ class AuthApiTest extends TestCase
 
         $this->getJson($url)
             ->assertOk()
-            ->assertJsonPath('success', true);
+            ->assertSee('Email verified')
+            ->assertSee('Continue to sign in');
 
         $this->getJson($url)
-            ->assertOk()
-            ->assertJsonPath('success', true);
+            ->assertForbidden()
+            ->assertSee('Verification failed');
 
         $this->assertNotNull($user->fresh()->email_verified_at);
         Event::assertDispatchedTimes(Verified::class, 1);
