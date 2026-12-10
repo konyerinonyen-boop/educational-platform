@@ -17,7 +17,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/google', [AuthController::class, 'google']);
             Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
             Route::post('/reset-password', [AuthController::class, 'resetPassword']);
-            Route::get('/email/verify/{id}/{hash}', [AuthController::class, 'verifyEmail'])
+            Route::get('/email/verify/{id}/{hash}', [AuthController::class, 'verifyEmailResult'])
                 ->middleware('signed')
                 ->name('verification.verify');
         });

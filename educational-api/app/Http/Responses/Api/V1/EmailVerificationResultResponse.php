@@ -16,6 +16,16 @@ class EmailVerificationResultResponse
         );
     }
 
+    public static function alreadyVerified(?string $continueUrl = null): Response
+    {
+        return self::render(
+            success: true,
+            heading: 'Email already verified',
+            message: 'This email address has already been verified. No further action is needed — you can sign in right away.',
+            continueUrl: $continueUrl,
+        );
+    }
+
     public static function failure(string $message): Response
     {
         return self::render(

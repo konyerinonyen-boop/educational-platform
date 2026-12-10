@@ -23,6 +23,8 @@ class AuthApiTest extends TestCase
         parent::setUp();
 
         $this->seed();
+
+        config(['services.frontend.sign_in_url' => 'https://app.example.com/sign-in']);
     }
 
     public function test_registration_creates_user_and_student_profile_and_sends_verification(): void
@@ -281,9 +283,10 @@ class AuthApiTest extends TestCase
             ->assertSee('Email verified')
             ->assertSee('Continue to sign in');
 
+        // Replaying the link still validates but reports an already-verified result.
         $this->getJson($url)
-            ->assertForbidden()
-            ->assertSee('Verification failed');
+            ->assertOk()
+            ->assertSee('already verified');
 
         $this->assertNotNull($user->fresh()->email_verified_at);
         Event::assertDispatchedTimes(Verified::class, 1);

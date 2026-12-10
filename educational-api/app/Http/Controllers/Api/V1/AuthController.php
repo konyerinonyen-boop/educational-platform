@@ -210,6 +210,17 @@ class AuthController extends Controller
         return EmailVerificationResultResponse::success(config('services.frontend.sign_in_url'));
     }
 
+    public function verifyEmailResult(int $id, string $hash): Response
+    {
+        $user = \App\Models\User::query()->find($id);
+
+        if ($user !== null && $user->hasVerifiedEmail() && hash_equals(sha1($user->getEmailForVerification()), $hash)) {
+            return EmailVerificationResultResponse::alreadyVerified(config('services.frontend.sign_in_url'));
+        }
+
+        return $this->verifyEmail($id, $hash);
+    }
+
     /**
      * @param  array<string, mixed>|null  $data
      */
