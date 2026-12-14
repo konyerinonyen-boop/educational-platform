@@ -1,45 +1,165 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\TutorialController;
 use App\Http\Controllers\Api\V1\TutorialInvitationController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+
+/*
+|--------------------------------------------------------------------------
+| General User Route
+|--------------------------------------------------------------------------
+*/
 
 Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware(['auth:sanctum', 'active', 'verified']);
 
+
+/*
+|--------------------------------------------------------------------------
+| API Version 1
+|--------------------------------------------------------------------------
+*/
+
 Route::prefix('v1')->group(function () {
+
+    /*
+    |--------------------------------------------------------------------------
+    | Authentication Routes
+    |--------------------------------------------------------------------------
+    */
+
     Route::prefix('auth')->group(function () {
+
         Route::middleware('throttle:6,1')->group(function () {
+
             Route::post('/register', [AuthController::class, 'register']);
+
             Route::post('/login', [AuthController::class, 'login']);
+
             Route::post('/google', [AuthController::class, 'google']);
+
             Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
+
             Route::post('/reset-password', [AuthController::class, 'resetPassword']);
+
             Route::get('/email/verify/{id}/{hash}', [AuthController::class, 'verifyEmailResult'])
                 ->middleware('signed')
                 ->name('verification.verify');
         });
 
+
         Route::middleware('auth:sanctum')->group(function () {
+
             Route::post('/logout', [AuthController::class, 'logout']);
+
             Route::get('/me', [AuthController::class, 'me']);
+
             Route::post('/email/verification-notification', [AuthController::class, 'sendVerificationNotification'])
                 ->middleware('throttle:6,1');
-            Route::post('/google/link', [AuthController::class, 'linkGoogle'])->middleware('throttle:6,1');
+
+            Route::post('/google/link', [AuthController::class, 'linkGoogle'])
+                ->middleware('throttle:6,1');
+
             Route::post('/onboarding', [AuthController::class, 'completeOnboarding']);
         });
     });
 
-    Route::prefix('invitations')->controller(TutorialInvitationController::class)->group(function () {
-        Route::get('/{token}', 'show')->name('api.v1.invitations.show');
-        Route::post('/{token}/register', 'register')->middleware('throttle:6,1');
-        Route::post('/{token}/accept', 'accept')->middleware(['auth:sanctum', 'active', 'verified']);
-    });
+
+    /*
+    |--------------------------------------------------------------------------
+    | Tutorial Invitation Routes
+    |--------------------------------------------------------------------------
+    |
+    | These routes allow users to preview, register through, and accept
+    | tutorial centre invitations.
+    |
+    */
+
+    Route::prefix('invitations')
+        ->controller(TutorialInvitationController::class)
+        ->group(function () {
+
+            Route::get('/{token}', 'show')
+                ->name('api.v1.invitations.show');
+
+            Route::post('/{token}/register', 'register')
+                ->middleware('throttle:6,1');
+
+            Route::post('/{token}/accept', 'accept')
+                ->middleware(['auth:sanctum', 'active', 'verified']);
+        });
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Protected Application Routes
+    |--------------------------------------------------------------------------
+    |
+    | All routes below require:
+    | - Authentication
+    | - An active account
+    | - Verified email address
+    |
+    */
 
     Route::middleware(['auth:sanctum', 'active', 'verified'])->group(function () {
-        Route::post('/tutorials/{tutorial}/invitations', [TutorialInvitationController::class, 'store']);
-        Route::delete('/tutorials/{tutorial}/invitations/{invitation}', [TutorialInvitationController::class, 'destroy']);
+
+        /*
+        |--------------------------------------------------------------------------
+        | Tutorial Centre Management
+        |--------------------------------------------------------------------------
+        */
+
+        // Browse active tutorial centres
+        Route::get('/tutorials', [TutorialController::class, 'index']);
+
+        // Create a tutorial centre
+        Route::post('/tutorials', [TutorialController::class, 'store']);
+
+        // View a tutorial centre
+        Route::get('/tutorials/{tutorial}', [TutorialController::class, 'show']);
+
+        // Update tutorial centre information
+        Route::patch('/tutorials/{tutorial}', [TutorialController::class, 'update']);
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | Student Membership
+        |--------------------------------------------------------------------------
+        */
+
+        // Request to join a tutorial centre
+        Route::post('/tutorials/{tutorial}/join', [TutorialController::class, 'join']);
+
+        // View tutorial centre memberships
+        Route::get('/tutorials/{tutorial}/memberships', [TutorialController::class, 'memberships']);
+
+        // Approve or reject a membership request
+        Route::patch('/tutorials/{tutorial}/memberships/{membership}', [TutorialController::class, 'reviewMembership']);
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | Tutorial Invitations
+        |--------------------------------------------------------------------------
+        */
+
+        // Create an invitation
+        Route::post(
+            '/tutorials/{tutorial}/invitations',
+            [TutorialInvitationController::class, 'store']
+        );
+
+        // Revoke an invitation
+        Route::delete(
+            '/tutorials/{tutorial}/invitations/{invitation}',
+            [TutorialInvitationController::class, 'destroy']
+        );
+
     });
+
 });
