@@ -106,7 +106,7 @@ void main() {
             .having(
               (error) => error.message,
               'message',
-              'Email or password is incorrect. Check your details and try again.',
+              'Your sign-in details are incorrect or your session has expired. Please sign in again.',
             ),
       ),
     );
@@ -330,12 +330,12 @@ void main() {
             .having(
               (error) => error.safeMessage,
               'safeMessage',
-              'The service is temporarily unavailable. Please try again shortly.',
+              'Our service is temporarily unavailable. Your information is safe. Please try again shortly.',
             )
             .having(
               (error) => error.toString(),
               'toString',
-              'The service is temporarily unavailable. Please try again shortly.',
+              'Our service is temporarily unavailable. Your information is safe. Please try again shortly.',
             ),
       ),
     );
@@ -359,7 +359,7 @@ void main() {
         isA<ApiException>().having(
           (error) => error.safeMessage,
           'safeMessage',
-          'The service is temporarily unavailable. Please try again shortly.',
+          'Our service is temporarily unavailable. Your information is safe. Please try again shortly.',
         ),
       ),
     );
@@ -390,7 +390,7 @@ void main() {
               .having(
                 (error) => error.safeMessage,
                 'safeMessage',
-                'Please check the highlighted fields and try again.',
+                'Some of the information you entered needs attention. Please review the highlighted fields.',
               )
               .having((error) => error.fieldErrors['email'], 'email errors', [
                 'The email has already been taken.',
@@ -420,7 +420,7 @@ void main() {
             .having(
               (error) => error.message,
               'message',
-              'The request timed out. Check your connection and try again.',
+              'The request is taking longer than expected. Please try again.',
             ),
       ),
     );

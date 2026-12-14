@@ -1,0 +1,12 @@
+export 'data/models/paginated_result.dart';
+export 'data/models/tutorial_centre.dart';
+export 'data/models/tutorial_membership.dart';
+export 'data/repositories/tutorial_centre_repository.dart';
+export 'data/services/tutorial_centre_api_service.dart';
+export 'presentation/screens/tutorial_centre_details_screen.dart';
+export 'presentation/screens/tutorial_centre_form_screen.dart';
+export 'presentation/screens/tutorial_centres_screen.dart';
+export 'presentation/screens/tutorial_owner_centres_screen.dart';
+export 'state/tutorial_centre_controller.dart';
+export 'state/tutorial_centre_scope.dart';
+export 'state/tutorial_centre_state.dart';

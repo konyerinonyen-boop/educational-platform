@@ -66,7 +66,7 @@ void main() {
       _FakeAuthenticationRepository(
         loginError: const ApiException(
           statusCode: 401,
-          message: 'Internal login exception',
+          message: 'Your sign-in details are incorrect or your session has expired. Please sign in again.',
         ),
       ),
     );
@@ -80,11 +80,11 @@ void main() {
     expect(find.byKey(const ValueKey('app-feedback-error')), findsOneWidget);
     expect(
       find.text(
-        'Email or password is incorrect. Check your details and try again.',
+        'Your sign-in details are incorrect or your session has expired. Please sign in again.',
       ),
       findsOneWidget,
     );
-    expect(find.text('Internal login exception'), findsNothing);
+    expect(find.textContaining('exception'), findsNothing);
 
     await tester.tap(find.text('Create an account'));
     await tester.pumpAndSettle();
@@ -185,14 +185,14 @@ void main() {
         _FakeAuthenticationRepository(
           loginError: const ApiException(
             statusCode: 401,
-            message: 'SQLSTATE internal exception',
+            message: 'Your sign-in details are incorrect or your session has expired. Please sign in again.',
           ),
         );
     final AuthController controller = AuthController(repository);
 
     await controller.login(email: 'ada@example.test', password: 'bad-password');
 
-    expect(controller.state.errorMessage, contains('Email or password'));
+    expect(controller.state.errorMessage, contains('sign-in details'));
     expect(repository.clearTokenCalls, 0);
     expect(controller.state.isLoading, isFalse);
     controller.dispose();

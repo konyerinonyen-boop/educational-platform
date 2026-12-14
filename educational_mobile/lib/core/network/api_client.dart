@@ -34,6 +34,14 @@ class ApiClient {
     return _send('POST', path, body: body, bearerToken: bearerToken);
   }
 
+  Future<Map<String, dynamic>> patch(
+    String path, {
+    Map<String, dynamic>? body,
+    String? bearerToken,
+  }) {
+    return _send('PATCH', path, body: body, bearerToken: bearerToken);
+  }
+
   void close() {
     _client.close();
   }
