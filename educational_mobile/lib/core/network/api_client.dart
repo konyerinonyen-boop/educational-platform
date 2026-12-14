@@ -45,6 +45,7 @@ class ApiClient {
     String? bearerToken,
   }) async {
     final Uri uri = Uri.parse('$_baseUrl$path');
+
     final Map<String, String> headers = {
       'Accept': 'application/json',
       if (body != null) 'Content-Type': 'application/json',
@@ -62,22 +63,21 @@ class ApiClient {
           .then(http.Response.fromStream)
           .timeout(timeout);
 
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        final Map<String, dynamic> payload;
-        if (response.statusCode == 422) {
-          try {
-            payload = _decodePayload(response.body);
-          } on FormatException {
-            throw _apiException(response.statusCode, const {});
-          }
-        } else {
-          payload = const {};
+      final Map<String, dynamic> payload;
+
+      try {
+        payload = _decodePayload(response.body);
+      } on FormatException {
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          throw _apiException(response.statusCode, const {});
         }
 
-        throw _apiException(response.statusCode, payload);
+        throw const NetworkException(NetworkFailureType.invalidResponse);
       }
 
-      final Map<String, dynamic> payload = _decodePayload(response.body);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw _apiException(response.statusCode, payload);
+      }
 
       if (payload['success'] == false) {
         throw _apiException(response.statusCode, payload);
@@ -85,6 +85,8 @@ class ApiClient {
 
       return payload;
     } on ApiException {
+      rethrow;
+    } on NetworkException {
       rethrow;
     } on TimeoutException catch (error) {
       throw NetworkException(NetworkFailureType.timeout, cause: error);
@@ -126,47 +128,90 @@ class ApiClient {
         if (value is List) {
           final List<String> messages = value
               .whereType<String>()
-              .where(_isSafeValidationMessage)
+              .map((message) => message.trim())
+              .where(_isSafeBackendMessage)
               .toList(growable: false);
 
           if (messages.isNotEmpty) {
             errors[_displayField(entry.key.toString())] = messages;
           }
         } else if (value is String) {
-          if (_isSafeValidationMessage(value)) {
-            errors[_displayField(entry.key.toString())] = [value];
+          final String message = value.trim();
+
+          if (_isSafeBackendMessage(message)) {
+            errors[_displayField(entry.key.toString())] = [message];
           }
         }
       }
     }
 
+    final String message = _messageForStatus(statusCode, payload);
+
     return ApiException(
       statusCode: statusCode,
-      message: _messageForStatus(statusCode),
+      message: message,
       fieldErrors: errors,
     );
   }
 
-  static String _messageForStatus(int statusCode) {
+  static String _messageForStatus(
+    int statusCode,
+    Map<String, dynamic> payload,
+  ) {
+    final String? backendMessage = _extractSafeBackendMessage(payload);
+
     return switch (statusCode) {
-      401 =>
-        'Email or password is incorrect. Check your details and try again.',
-      403 => 'Your account cannot access this feature. Check your account status or contact support.',
-      409 => 'This request conflicts with the current account state. Sign in to the existing account or check whether it is already linked.',
-      422 => 'Please check the information you entered.',
-      >= 500 =>
-        'The service is temporarily unavailable. Please try again shortly.',
-      _ => 'We could not complete that request. Please try again.',
+      400 => backendMessage ?? 'We couldn’t process that request. Please check your information and try again.',
+
+      401 => 'Your sign-in details are incorrect or your session has expired. Please sign in again.',
+
+      403 =>
+        backendMessage ?? 'You don’t have permission to perform this action.',
+
+      404 => backendMessage ?? 'We couldn’t find what you were looking for. Please check and try again.',
+
+      409 => backendMessage ?? 'This action conflicts with your existing account. Please check your account details and try again.',
+
+      422 => 'Some of the information you entered needs attention. Please review the highlighted fields.',
+
+      429 =>
+        'You’ve made too many requests. Please wait a moment and try again.',
+
+      >= 500 => 'Our service is temporarily unavailable. Your information is safe. Please try again shortly.',
+
+      _ =>
+        backendMessage ??
+            'We couldn’t complete your request. Please try again.',
     };
   }
 
-  static bool _isSafeValidationMessage(String value) {
+  static String? _extractSafeBackendMessage(Map<String, dynamic> payload) {
+    final Object? rawMessage = payload['message'];
+
+    if (rawMessage is! String) {
+      return null;
+    }
+
+    final String message = rawMessage.trim();
+
+    if (message.isEmpty ||
+        message.length > 240 ||
+        !_isSafeBackendMessage(message)) {
+      return null;
+    }
+
+    return message;
+  }
+
+  static bool _isSafeBackendMessage(String value) {
     final String normalized = value.toLowerCase();
+
     const List<String> internalMarkers = [
       'sqlstate',
       'stack trace',
       'exception',
       'database',
+      'queryexception',
       '.php',
       '/var/',
       r'\app\',
@@ -174,6 +219,13 @@ class ApiClient {
       'insert ',
       'update ',
       'delete ',
+      'syntax error',
+      'connection refused',
+      'access denied for user',
+      'vendor/',
+      'fatal error',
+      'undefined method',
+      'undefined variable',
     ];
 
     return !internalMarkers.any(normalized.contains);

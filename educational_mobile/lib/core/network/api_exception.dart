@@ -13,18 +13,7 @@ class ApiException implements Exception {
 
   bool get isUnauthorized => statusCode == 401;
 
-  String get safeMessage {
-    return switch (statusCode) {
-      401 =>
-        'Email or password is incorrect. Check your details and try again.',
-      403 => 'Your account cannot access this feature. Check your account status or contact support.',
-      409 => 'This request conflicts with the current account state. Sign in to the existing account or check whether it is already linked.',
-      422 => 'Please check the highlighted fields and try again.',
-      >= 500 =>
-        'The service is temporarily unavailable. Please try again shortly.',
-      _ => 'We could not complete that request. Please try again.',
-    };
-  }
+  String get safeMessage => message;
 
   @override
   String toString() => safeMessage;
@@ -46,15 +35,14 @@ class NetworkException implements Exception {
 
   String get message {
     return switch (type) {
-      NetworkFailureType.connection => 'Could not connect to the service. Check your connection and try again.',
+      NetworkFailureType.connection => 'We couldn’t connect to the server. Please check your internet connection and try again.',
       NetworkFailureType.timeout =>
-        'The request timed out. Check your connection and try again.',
+        'The request is taking longer than expected. Please try again.',
       NetworkFailureType.invalidResponse =>
-        'The service returned an invalid response. Please try again.',
+        'We received an unexpected response. Please try again shortly.',
       NetworkFailureType.secureStorage =>
-        'Could not securely save your session. Please try signing in again.',
-      NetworkFailureType.unknown =>
-        'Something went wrong while contacting the service. Please try again.',
+        'We couldn’t securely save your login session. Please sign in again.',
+      NetworkFailureType.unknown => 'Something went wrong. Please try again.',
     };
   }
 
