@@ -1,0 +1,11 @@
+ADD IMPORT to routes/api.php:
+use App\Http\Controllers\Api\V1\TutorialController;
+
+ADD INSIDE the existing auth:sanctum, active, verified middleware group (keep invitation routes):
+Route::get('/tutorials',[TutorialController::class,'index']);
+Route::post('/tutorials',[TutorialController::class,'store']);
+Route::get('/tutorials/{tutorial}',[TutorialController::class,'show']);
+Route::patch('/tutorials/{tutorial}',[TutorialController::class,'update']);
+Route::post('/tutorials/{tutorial}/join',[TutorialController::class,'join']);
+Route::get('/tutorials/{tutorial}/memberships',[TutorialController::class,'memberships']);
+Route::patch('/tutorials/{tutorial}/memberships/{membership}',[TutorialController::class,'reviewMembership']);
