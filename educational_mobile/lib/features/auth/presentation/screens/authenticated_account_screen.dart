@@ -191,6 +191,24 @@ class AuthenticatedAccountScreen extends StatelessWidget {
                 ],
               ),
             ),
+            if (user.ownedTutorials.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.lg),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Tutorials you own', style: theme.textTheme.titleLarge),
+                    for (final tutorial in user.ownedTutorials) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      _AccountDetail(
+                        label: tutorial.name,
+                        value: tutorial.status,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
             if (user.tutorialMemberships.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.lg),
               AppCard(
@@ -209,77 +227,49 @@ class AuthenticatedAccountScreen extends StatelessWidget {
                             '${_roleLabel(membership.role)} · ${membership.status}',
                       ),
                     ],
-                    if (user.ownedTutorials.isNotEmpty) ...[
-                      const SizedBox(height: AppSpacing.lg),
-                      AppCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Tutorials you own',
-                              style: theme.textTheme.titleLarge,
-                            ),
-                            for (final tutorial in user.ownedTutorials) ...[
-                              const SizedBox(height: AppSpacing.md),
-                              _AccountDetail(
-                                label: tutorial.name,
-                                value: tutorial.status,
-                              ),
-                            ],
-                            const SizedBox(height: AppSpacing.lg),
-                            AppCard(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Tutorial centres',
-                                    style: theme.textTheme.titleLarge,
-                                  ),
-                                  const SizedBox(height: AppSpacing.xs),
-                                  Text(
-                                    'Discover learning communities and manage your memberships.',
-                                    style: theme.textTheme.bodyMedium,
-                                  ),
-                                  const SizedBox(height: AppSpacing.md),
-                                  AppButton(
-                                    label: 'Browse tutorial centres',
-                                    icon: Icons.search,
-                                    variant: AppButtonVariant.outlined,
-                                    expand: true,
-                                    onPressed: () => Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) =>
-                                            const TutorialCentresScreen(),
-                                      ),
-                                    ),
-                                  ),
-                                  if (user.roles.contains(
-                                    'tutorial_owner',
-                                  )) ...[
-                                    const SizedBox(height: AppSpacing.sm),
-                                    AppButton(
-                                      label: 'Manage your centres',
-                                      icon: Icons.manage_accounts_outlined,
-                                      expand: true,
-                                      onPressed: () => Navigator.of(context).push(
-                                        MaterialPageRoute<void>(
-                                          builder: (_) =>
-                                              const TutorialOwnerCentresScreen(),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),
             ],
+            const SizedBox(height: AppSpacing.lg),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Tutorial centres', style: theme.textTheme.titleLarge),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Discover learning communities and manage your memberships.',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  AppButton(
+                    label: 'Browse tutorial centres',
+                    icon: Icons.search,
+                    variant: AppButtonVariant.outlined,
+                    expand: true,
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const TutorialCentresScreen(),
+                      ),
+                    ),
+                  ),
+                  if (user.roles.contains('tutorial_owner')) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    AppButton(
+                      label: 'Manage your centres',
+                      icon: Icons.manage_accounts_outlined,
+                      expand: true,
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const TutorialOwnerCentresScreen(),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ],
         ),
       ),

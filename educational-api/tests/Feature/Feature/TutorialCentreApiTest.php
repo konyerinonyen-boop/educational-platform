@@ -281,7 +281,44 @@ class TutorialCentreApiTest extends TestCase
             ->assertJsonFragment([
                 'id' => $student->id,
                 'email' => $student->email,
+            ])
+            ->assertJsonStructure([
+                'data' => [
+                    'memberships' => [
+                        ['id', 'tutorial_id', 'role', 'status', 'joined_at'],
+                    ],
+                    'pagination',
+                ],
             ]);
+    }
+
+    public function test_membership_listing_is_paginated(): void
+    {
+        $owner = $this->createUserWithRole('tutorial_owner');
+        $tutorial = $this->createTutorial($owner);
+
+        foreach (range(1, 25) as $i) {
+            $this->createMembership(
+                $tutorial,
+                $this->createUserWithRole('student'),
+                ['role' => 'student', 'status' => 'active']
+            );
+        }
+
+        Sanctum::actingAs($owner);
+
+        $response = $this->getJson('/api/v1/tutorials/'.$tutorial->id.'/memberships');
+
+        $response->assertOk();
+
+        $this->assertSame(20, count($response->json('data.memberships')));
+        $this->assertSame(1, $response->json('data.pagination.current_page'));
+        $this->assertSame(2, $response->json('data.pagination.last_page'));
+        $this->assertSame(26, $response->json('data.pagination.total'));
+
+        foreach ($response->json('data.memberships') as $membership) {
+            $this->assertSame($tutorial->id, $membership['tutorial_id']);
+        }
     }
 
     public function test_tutorial_owner_can_approve_a_student_request(): void
