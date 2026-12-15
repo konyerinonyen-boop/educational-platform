@@ -14,8 +14,8 @@ class TutorialOwnerCentresScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AuthUser user = AuthScope.of(context).state.user!;
-    if (!user.roles.contains('tutorial_owner')) {
+    final AuthUser? user = AuthScope.of(context).state.user;
+    if (user == null || !user.roles.contains('tutorial_owner')) {
       return const Scaffold(
         body: AppErrorState(
           title: 'Owner access required',

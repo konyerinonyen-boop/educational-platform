@@ -40,8 +40,8 @@ class _TutorialCentresScreenState extends State<TutorialCentresScreen> {
   @override
   Widget build(BuildContext context) {
     final TutorialCentreController controller = TutorialCentreScope.of(context);
-    final AuthUser user = AuthScope.of(context).state.user!;
-    final bool isOwner = user.roles.contains('tutorial_owner');
+    final AuthUser? user = AuthScope.of(context).state.user;
+    final bool isOwner = user?.roles.contains('tutorial_owner') ?? false;
     final TutorialCentreController stateListener = controller;
 
     return AnimatedBuilder(

@@ -10,6 +10,59 @@ use Illuminate\Support\Str;
 
 class GoogleAuthenticationService
 {
+    public function __construct(
+        private readonly GoogleIdTokenVerifier $verifier,
+        private readonly AuthenticationService $authentication,
+    ) {}
+
+    /**
+     * Verify a Google ID token and sign the user in. Returns the verified
+     * identity, the resolved user, or null when the token is invalid.
+     *
+     * @return array{identity: array{sub: string, email: string, email_verified: true, name: string}, user: User}|null
+     */
+    public function signIn(string $idToken): ?array
+    {
+        try {
+            $identity = $this->verifier->verify($idToken);
+        } catch (\RuntimeException) {
+            return null;
+        }
+
+        $user = $this->findOrCreateUser($identity);
+
+        if ($user === null || $user->status !== 'active') {
+            return null;
+        }
+
+        return ['identity' => $identity, 'user' => $user];
+    }
+
+    /**
+     * Verify a Google ID token and link it to an authenticated user.
+     * Returns null when the token is invalid or the link is rejected.
+     *
+     * @return array{identity: array{sub: string, email: string, email_verified: true, name: string}, user: User}|null
+     */
+    public function link(User $user, string $idToken): ?array
+    {
+        if ($user->status !== 'active') {
+            return null;
+        }
+
+        try {
+            $identity = $this->verifier->verify($idToken);
+        } catch (\RuntimeException) {
+            return null;
+        }
+
+        if (! $this->linkToUser($user, $identity)) {
+            return null;
+        }
+
+        return ['identity' => $identity, 'user' => $user];
+    }
+
     /**
      * @param  array{sub: string, email: string, email_verified: true, name: string}  $identity
      */

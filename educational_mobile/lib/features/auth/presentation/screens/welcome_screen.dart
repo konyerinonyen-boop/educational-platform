@@ -70,9 +70,7 @@ class WelcomeScreen extends StatelessWidget {
             children: [
               Expanded(child: Divider()),
               Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md,
-                ),
+                padding: EdgeInsets.symmetric(horizontal: AppSpacing.md),
                 child: Text('OR'),
               ),
               Expanded(child: Divider()),
@@ -97,9 +95,7 @@ class WelcomeScreen extends StatelessWidget {
             variant: AppButtonVariant.outlined,
             expand: true,
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const LoginScreen(),
-              ),
+              MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
             ),
           ),
 
@@ -109,10 +105,7 @@ class WelcomeScreen extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  Icons.shield_outlined,
-                  color: theme.colorScheme.primary,
-                ),
+                Icon(Icons.shield_outlined, color: theme.colorScheme.primary),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Text(

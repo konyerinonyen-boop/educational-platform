@@ -46,7 +46,46 @@ class AuthenticatedAccountScreen extends StatelessWidget {
               'Your authentication is connected. Role-specific dashboards are not part of this release.',
               style: theme.textTheme.bodyLarge,
             ),
-            const SizedBox(height: AppSpacing.xl),
+            const SizedBox(height: AppSpacing.lg),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Tutorial centres', style: theme.textTheme.titleLarge),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Discover learning communities and manage your memberships.',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  AppButton(
+                    label: 'Browse tutorial centres',
+                    icon: Icons.search,
+                    variant: AppButtonVariant.outlined,
+                    expand: true,
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const TutorialCentresScreen(),
+                      ),
+                    ),
+                  ),
+                  if (user.roles.contains('tutorial_owner')) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    AppButton(
+                      label: 'Manage your centres',
+                      icon: Icons.manage_accounts_outlined,
+                      expand: true,
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const TutorialOwnerCentresScreen(),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
             AppCard(
               showShadow: true,
               child: Column(
@@ -197,7 +236,10 @@ class AuthenticatedAccountScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Tutorials you own', style: theme.textTheme.titleLarge),
+                    Text(
+                      'Tutorials you own',
+                      style: theme.textTheme.titleLarge,
+                    ),
                     for (final tutorial in user.ownedTutorials) ...[
                       const SizedBox(height: AppSpacing.md),
                       _AccountDetail(
@@ -231,45 +273,6 @@ class AuthenticatedAccountScreen extends StatelessWidget {
                 ),
               ),
             ],
-            const SizedBox(height: AppSpacing.lg),
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Tutorial centres', style: theme.textTheme.titleLarge),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    'Discover learning communities and manage your memberships.',
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  AppButton(
-                    label: 'Browse tutorial centres',
-                    icon: Icons.search,
-                    variant: AppButtonVariant.outlined,
-                    expand: true,
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const TutorialCentresScreen(),
-                      ),
-                    ),
-                  ),
-                  if (user.roles.contains('tutorial_owner')) ...[
-                    const SizedBox(height: AppSpacing.sm),
-                    AppButton(
-                      label: 'Manage your centres',
-                      icon: Icons.manage_accounts_outlined,
-                      expand: true,
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const TutorialOwnerCentresScreen(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
           ],
         ),
       ),

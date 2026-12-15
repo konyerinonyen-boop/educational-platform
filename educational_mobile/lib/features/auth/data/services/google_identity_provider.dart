@@ -13,7 +13,7 @@ abstract interface class GoogleIdentityProvider {
 
 class GoogleSignInIdentityProvider implements GoogleIdentityProvider {
   GoogleSignInIdentityProvider({GoogleSignIn? googleSignIn})
-      : _googleSignIn = googleSignIn ?? GoogleSignIn.instance;
+    : _googleSignIn = googleSignIn ?? GoogleSignIn.instance;
 
   // Always use the Web OAuth Client ID as the server client ID.
   static const String _webClientId = String.fromEnvironment(
@@ -27,21 +27,17 @@ class GoogleSignInIdentityProvider implements GoogleIdentityProvider {
 
   Future<void>? _initialization;
 
-  StreamSubscription<GoogleSignInAuthenticationEvent>?
-      _authenticationEvents;
+  StreamSubscription<GoogleSignInAuthenticationEvent>? _authenticationEvents;
 
   @override
   Stream<String> get webIdTokens => _webTokens.stream;
 
   @override
-  Future<void> initialize() =>
-      _initialization ??= _initialize();
+  Future<void> initialize() => _initialization ??= _initialize();
 
   Future<void> _initialize() async {
     if (_webClientId.isEmpty) {
-      throw const GoogleIdentityException(
-        configurationMissing: true,
-      );
+      throw const GoogleIdentityException(configurationMissing: true);
     }
 
     await _googleSignIn.initialize(
@@ -49,11 +45,9 @@ class GoogleSignInIdentityProvider implements GoogleIdentityProvider {
       serverClientId: kIsWeb ? null : _webClientId,
     );
 
-    _authenticationEvents ??=
-        _googleSignIn.authenticationEvents.listen(
+    _authenticationEvents ??= _googleSignIn.authenticationEvents.listen(
       (GoogleSignInAuthenticationEvent event) {
-        if (event
-            case GoogleSignInAuthenticationEventSignIn(:final user)) {
+        if (event case GoogleSignInAuthenticationEventSignIn(:final user)) {
           final String? idToken = user.authentication.idToken;
 
           if (idToken != null && idToken.isNotEmpty) {
@@ -62,9 +56,7 @@ class GoogleSignInIdentityProvider implements GoogleIdentityProvider {
         }
       },
       onError: (Object error) {
-        _webTokens.addError(
-          const GoogleIdentityException(),
-        );
+        _webTokens.addError(const GoogleIdentityException());
       },
     );
   }
@@ -78,8 +70,7 @@ class GoogleSignInIdentityProvider implements GoogleIdentityProvider {
     }
 
     try {
-      final GoogleSignInAccount account =
-          await _googleSignIn.authenticate();
+      final GoogleSignInAccount account = await _googleSignIn.authenticate();
 
       final String? idToken = account.authentication.idToken;
 
@@ -108,9 +99,7 @@ class GoogleSignInIdentityProvider implements GoogleIdentityProvider {
 }
 
 class GoogleIdentityException implements Exception {
-  const GoogleIdentityException({
-    this.configurationMissing = false,
-  });
+  const GoogleIdentityException({this.configurationMissing = false});
 
   final bool configurationMissing;
 

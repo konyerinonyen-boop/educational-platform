@@ -8,39 +8,62 @@ import '../data/models/tutorial_invitation.dart';
 import '../data/repositories/authentication_repository.dart';
 import '../data/repositories/tutorial_invitation_repository.dart';
 import '../data/services/google_identity_provider.dart';
+import 'auth_failure_handler.dart';
+import 'auth_operations.dart';
+import 'auth_session_store.dart';
 import 'auth_state.dart';
+import 'google_identity_coordinator.dart';
+import 'tutorial_invitation_coordinator.dart';
 
+/// Lightweight authentication coordinator.
+///
+/// State lives here; the operational details are delegated:
+///  - [AuthOperations]: request lifecycle, failure mapping, expired sessions.
+///  - [AuthSessionStore]: local token cleanup.
+///  - [GoogleIdentityCoordinator]: Google sign-in lifecycle.
+///  - [TutorialInvitationCoordinator]: invitation preview/acceptance.
 class AuthController extends ChangeNotifier {
   AuthController(
     this._repository, {
     GoogleIdentityProvider? googleIdentityProvider,
     this.tutorialInvitationRepository,
-  }) : _googleIdentityProvider =
-           googleIdentityProvider ?? GoogleSignInIdentityProvider();
+  }) : _google = GoogleIdentityCoordinator(provider: googleIdentityProvider),
+       _sessionStore = AuthSessionStore(_repository),
+       _operations = AuthOperations(
+         _repository,
+         const AuthFailureHandler(),
+         AuthSessionStore(_repository),
+       ) {
+    _operations.attach(update: _update, readState: () => _state);
+    _invitationCoordinator = TutorialInvitationCoordinator(
+      _resolveInvitationRepository(),
+      refreshUser,
+    );
+  }
 
   final AuthenticationRepository _repository;
-  final GoogleIdentityProvider _googleIdentityProvider;
+  final GoogleIdentityCoordinator _google;
+  final AuthSessionStore _sessionStore;
+  final AuthOperations _operations;
+  late final TutorialInvitationCoordinator _invitationCoordinator;
   final TutorialInvitationRepository? tutorialInvitationRepository;
   AuthState _state = const AuthState();
-  AuthState get state => _state;
   bool _isDisposed = false;
 
-  Stream<String> get webGoogleIdTokens => _googleIdentityProvider.webIdTokens;
+  AuthState get state => _state;
 
-  Future<void> initializeGoogleIdentity() {
-    return _googleIdentityProvider.initialize();
-  }
+  Stream<String> get webGoogleIdTokens => _google.webIdTokens;
 
-  Future<String?> authenticateWithGoogle() {
-    return _googleIdentityProvider.signIn();
-  }
+  Future<void> initializeGoogleIdentity() => _google.initialize();
+
+  Future<String?> authenticateWithGoogle() => _google.signIn();
 
   Future<void> initialize() async {
     if (_state.isLoading) {
       return;
     }
 
-    _beginRequest();
+    _operations.beginRequest();
 
     try {
       final AuthUser user = await _repository.restoreSession();
@@ -95,7 +118,7 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<bool> register(Map<String, dynamic> attributes) async {
-    _beginRequest();
+    _operations.beginRequest();
 
     try {
       final AuthUser user = await _repository.register(attributes);
@@ -114,18 +137,20 @@ class AuthController extends ChangeNotifier {
       );
       return true;
     } on ApiException catch (error) {
-      _handleFailure(error);
+      _operations.handleFailure(error);
     } on NetworkException catch (error) {
-      _handleFailure(error);
+      _operations.handleFailure(error);
     } on Object {
-      _handleFailure(StateError('Registration could not be completed.'));
+      _operations.handleFailure(
+        StateError('Registration could not be completed.'),
+      );
     }
 
     return false;
   }
 
   Future<bool> login({required String email, required String password}) async {
-    _beginRequest();
+    _operations.beginRequest();
 
     try {
       final AuthUser user = await _repository.login(
@@ -145,18 +170,18 @@ class AuthController extends ChangeNotifier {
       );
       return true;
     } on ApiException catch (error) {
-      _handleFailure(error);
+      _operations.handleFailure(error);
     } on NetworkException catch (error) {
-      _handleFailure(error);
+      _operations.handleFailure(error);
     } on Object {
-      _handleFailure(StateError('Sign in could not be completed.'));
+      _operations.handleFailure(StateError('Sign in could not be completed.'));
     }
 
     return false;
   }
 
   Future<bool> loginWithGoogle(String idToken) async {
-    _beginRequest();
+    _operations.beginRequest();
 
     try {
       final AuthUser user = await _repository.loginWithGoogle(idToken);
@@ -173,22 +198,24 @@ class AuthController extends ChangeNotifier {
       );
       return true;
     } on ApiException catch (error) {
-      _handleFailure(
+      _operations.handleFailure(
         error.isUnauthorized
             ? 'Google sign-in could not be verified. Please try again.'
             : error,
       );
     } on NetworkException catch (error) {
-      _handleFailure(error);
+      _operations.handleFailure(error);
     } on Object {
-      _handleFailure(StateError('Google sign-in could not be completed.'));
+      _operations.handleFailure(
+        StateError('Google sign-in could not be completed.'),
+      );
     }
 
     return false;
   }
 
   Future<bool> linkGoogleAccount(String idToken) async {
-    _beginRequest();
+    _operations.beginRequest();
 
     try {
       final AuthUser user = await _repository.linkGoogle(idToken);
@@ -205,22 +232,18 @@ class AuthController extends ChangeNotifier {
       );
       return true;
     } on ApiException catch (error) {
-      if (error.isUnauthorized) {
-        await _handleExpiredSession();
-      } else {
-        _handleFailure(error);
-      }
+      await _handleUnauthorizedOrFailure(error);
     } on NetworkException catch (error) {
-      _handleFailure(error);
+      _operations.handleFailure(error);
     } on Object {
-      _handleFailure(StateError('Google account linking failed.'));
+      _operations.handleFailure(StateError('Google account linking failed.'));
     }
 
     return false;
   }
 
   Future<bool> completeOnboarding(Map<String, dynamic> attributes) async {
-    _beginRequest();
+    _operations.beginRequest();
 
     try {
       final AuthUser user = await _repository.completeOnboarding(attributes);
@@ -237,22 +260,20 @@ class AuthController extends ChangeNotifier {
       );
       return true;
     } on ApiException catch (error) {
-      if (error.isUnauthorized) {
-        await _handleExpiredSession();
-      } else {
-        _handleFailure(error);
-      }
+      await _handleUnauthorizedOrFailure(error);
     } on NetworkException catch (error) {
-      _handleFailure(error);
+      _operations.handleFailure(error);
     } on Object {
-      _handleFailure(StateError('Account setup could not be completed.'));
+      _operations.handleFailure(
+        StateError('Account setup could not be completed.'),
+      );
     }
 
     return false;
   }
 
   Future<void> requestPasswordReset(String email) async {
-    _beginRequest();
+    _operations.beginRequest();
 
     try {
       await _repository.forgotPassword(email);
@@ -265,11 +286,13 @@ class AuthController extends ChangeNotifier {
         ),
       );
     } on ApiException catch (error) {
-      _handleFailure(error);
+      _operations.handleFailure(error);
     } on NetworkException catch (error) {
-      _handleFailure(error);
+      _operations.handleFailure(error);
     } on Object {
-      _handleFailure(StateError('Password reset could not be requested.'));
+      _operations.handleFailure(
+        StateError('Password reset could not be requested.'),
+      );
     }
   }
 
@@ -279,7 +302,7 @@ class AuthController extends ChangeNotifier {
     required String password,
     required String passwordConfirmation,
   }) async {
-    _beginRequest();
+    _operations.beginRequest();
 
     try {
       await _repository.resetPassword(
@@ -299,18 +322,20 @@ class AuthController extends ChangeNotifier {
       );
       return true;
     } on ApiException catch (error) {
-      _handleFailure(error);
+      _operations.handleFailure(error);
     } on NetworkException catch (error) {
-      _handleFailure(error);
+      _operations.handleFailure(error);
     } on Object {
-      _handleFailure(StateError('Password reset could not be completed.'));
+      _operations.handleFailure(
+        StateError('Password reset could not be completed.'),
+      );
     }
 
     return false;
   }
 
   Future<void> logout() async {
-    _beginRequest();
+    _operations.beginRequest();
 
     try {
       await _repository.logout();
@@ -353,7 +378,7 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> refreshUser() async {
-    _beginRequest();
+    _operations.beginRequest();
 
     try {
       final AuthUser user = await _repository.refreshUser();
@@ -370,17 +395,19 @@ class AuthController extends ChangeNotifier {
       if (error.isUnauthorized) {
         await _handleExpiredSession();
       } else {
-        _handleFailure(error);
+        _operations.handleFailure(error);
       }
     } on NetworkException catch (error) {
-      _handleFailure(error);
+      _operations.handleFailure(error);
     } on Object {
-      _handleFailure(StateError('Your account could not be refreshed.'));
+      _operations.handleFailure(
+        StateError('Your account could not be refreshed.'),
+      );
     }
   }
 
   Future<void> resendVerificationNotification() async {
-    _beginRequest();
+    _operations.beginRequest();
 
     try {
       await _repository.resendVerificationNotification();
@@ -397,64 +424,49 @@ class AuthController extends ChangeNotifier {
       if (error.isUnauthorized && _state.isAuthenticated) {
         await _handleExpiredSession();
       } else {
-        _handleFailure(error);
+        _operations.handleFailure(error);
       }
     } on NetworkException catch (error) {
-      _handleFailure(error);
+      _operations.handleFailure(error);
     } on Object {
-      _handleFailure(StateError('Verification email could not be sent.'));
+      _operations.handleFailure(
+        StateError('Verification email could not be sent.'),
+      );
     }
   }
 
   Future<TutorialInvitation> previewInvitation(String token) {
-    final TutorialInvitationRepository? invitations =
-        tutorialInvitationRepository;
-    if (invitations == null) {
-      throw StateError('Tutorial invitation service is not configured.');
-    }
-
-    return invitations.preview(token);
+    return _invitationCoordinator.preview(token);
   }
 
   Future<bool> acceptInvitation(String token) async {
-    final TutorialInvitationRepository? invitations =
-        tutorialInvitationRepository;
-    if (invitations == null) {
-      _handleFailure(
-        StateError('Tutorial invitation service is not configured.'),
-      );
-      return false;
-    }
-
-    _beginRequest();
+    _operations.beginRequest();
 
     try {
-      final AcceptedTutorialMembership membership = await invitations.accept(
-        token,
-      );
-      final AuthUser user = await _repository.refreshUser();
+      final AcceptedTutorialMembership? membership =
+          await _invitationCoordinator.accept(token);
       _update(
         _state.copyWith(
           isInitialized: true,
           isLoading: false,
-          user: user,
           clearError: true,
           fieldErrors: const {},
-          noticeMessage: 'You joined ${membership.tutorialName}.',
+          noticeMessage: 'You joined ${membership!.tutorialName}.',
           noticeType: AuthNoticeType.success,
         ),
       );
       return true;
     } on ApiException catch (error) {
-      if (error.isUnauthorized) {
-        await _handleExpiredSession();
-      } else {
-        _handleFailure(error.fieldErrors['invitation']?.first ?? error);
-      }
+      await _handleUnauthorizedOrFailure(
+        error,
+        failureOverride: error.fieldErrors['invitation']?.first ?? error,
+      );
     } on NetworkException catch (error) {
-      _handleFailure(error);
+      _operations.handleFailure(error);
     } on Object {
-      _handleFailure(StateError('The invitation could not be accepted.'));
+      _operations.handleFailure(
+        StateError('The invitation could not be accepted.'),
+      );
     }
 
     return false;
@@ -498,15 +510,15 @@ class AuthController extends ChangeNotifier {
     _update(_state.copyWith(errorMessage: message, clearNotice: true));
   }
 
-  void _beginRequest() {
-    _update(
-      _state.copyWith(
-        isLoading: true,
-        clearError: true,
-        clearNotice: true,
-        fieldErrors: const {},
-      ),
-    );
+  Future<void> _handleUnauthorizedOrFailure(
+    ApiException error, {
+    Object? failureOverride,
+  }) async {
+    if (error.isUnauthorized) {
+      await _handleExpiredSession();
+    } else {
+      _operations.handleFailure(failureOverride ?? error);
+    }
   }
 
   Future<void> _handleExpiredSession() async {
@@ -523,14 +535,7 @@ class AuthController extends ChangeNotifier {
     );
   }
 
-  Future<bool> _clearLocalSession() async {
-    try {
-      await _repository.clearToken();
-      return true;
-    } on Object {
-      return false;
-    }
-  }
+  Future<bool> _clearLocalSession() => _sessionStore.clearLocalSession();
 
   void _finishLogoutFailure(String message) {
     _update(
@@ -545,31 +550,14 @@ class AuthController extends ChangeNotifier {
     );
   }
 
-  void _handleFailure(Object error) {
-    final String message;
-    final Map<String, List<String>> fieldErrors;
-
-    if (error is String) {
-      message = error;
-      fieldErrors = const {};
-    } else if (error is ApiException) {
-      message = error.safeMessage;
-      fieldErrors = error.fieldErrors;
-    } else if (error is NetworkException) {
-      message = error.message;
-      fieldErrors = const {};
-    } else {
-      message = 'Something went wrong. Please try again.';
-      fieldErrors = const {};
+  TutorialInvitationRepository _resolveInvitationRepository() {
+    final TutorialInvitationRepository? repository =
+        tutorialInvitationRepository;
+    if (repository != null) {
+      return repository;
     }
 
-    _update(
-      _state.copyWith(
-        isLoading: false,
-        errorMessage: message,
-        fieldErrors: fieldErrors,
-      ),
-    );
+    return _DelegatingTutorialInvitationRepository(this);
   }
 
   void _update(AuthState state) {
@@ -582,9 +570,39 @@ class AuthController extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
-    if (_googleIdentityProvider case GoogleSignInIdentityProvider provider) {
-      unawaited(provider.dispose());
-    }
+    unawaited(_google.dispose());
     super.dispose();
+  }
+}
+
+/// Fallback used when no explicit invitation repository was injected but the
+/// main repository itself implements the invitation contract.
+class _DelegatingTutorialInvitationRepository
+    implements TutorialInvitationRepository {
+  const _DelegatingTutorialInvitationRepository(AuthController controller)
+    : _controller = controller;
+
+  final AuthController _controller;
+
+  @override
+  Future<TutorialInvitation> preview(String token) {
+    final TutorialInvitationRepository? repository =
+        _controller.tutorialInvitationRepository;
+    if (repository == null) {
+      throw StateError('Tutorial invitation service is not configured.');
+    }
+
+    return repository.preview(token);
+  }
+
+  @override
+  Future<AcceptedTutorialMembership> accept(String token) {
+    final TutorialInvitationRepository? repository =
+        _controller.tutorialInvitationRepository;
+    if (repository == null) {
+      throw StateError('Tutorial invitation service is not configured.');
+    }
+
+    return repository.accept(token);
   }
 }

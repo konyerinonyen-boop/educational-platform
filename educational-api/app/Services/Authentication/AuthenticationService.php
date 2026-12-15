@@ -11,8 +11,10 @@ use App\Models\TutorialMembership;
 use App\Models\User;
 use App\Repositories\Contracts\UserRepositoryInterface;
 use Illuminate\Auth\Events\Verified;
+use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\NewAccessToken;
@@ -290,5 +292,33 @@ class AuthenticationService
         }
 
         return $this->getAuthenticatedUser($user);
+    }
+
+    /**
+     * Reset a password through Laravel's Password broker and revoke all
+     * existing tokens so stolen sessions cannot survive the reset.
+     *
+     * @param  array<string, mixed>  $credentials
+     */
+    public function resetPassword(array $credentials): string
+    {
+        $status = Password::reset($credentials, function (User $user, string $password): void {
+            $user->forceFill(['password' => Hash::make($password), 'remember_token' => Str::random(60)])->save();
+            $user->tokens()->delete();
+            event(new PasswordReset($user));
+        });
+
+        return (string) $status;
+    }
+
+    /**
+     * Report whether a verification link has already been used. Used by the
+     * idempotent verification result endpoint.
+     */
+    public function emailAlreadyVerified(int $id, string $hash): bool
+    {
+        $user = $this->users->findById($id);
+
+        return $user !== null && $user->hasVerifiedEmail() && hash_equals(sha1($user->getEmailForVerification()), $hash);
     }
 }

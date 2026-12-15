@@ -24,8 +24,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   final TextEditingController _email = TextEditingController();
   final TextEditingController _phone = TextEditingController();
   final TextEditingController _password = TextEditingController();
-  final TextEditingController _passwordConfirmation =
-      TextEditingController();
+  final TextEditingController _passwordConfirmation = TextEditingController();
 
   final TextEditingController _schoolName = TextEditingController();
   final TextEditingController _educationLevel = TextEditingController();
@@ -307,8 +306,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
             if (errorKey == 'email' &&
                 value != null &&
-                !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                    .hasMatch(value.trim())) {
+                !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value.trim())) {
               return 'Enter a valid email address.';
             }
 
@@ -316,8 +314,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
           },
         ),
 
-        if (serverError != null)
-          _fieldError(context, serverError),
+        if (serverError != null) _fieldError(context, serverError),
       ],
     );
   }
@@ -345,10 +342,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   }
 
   Widget _sectionTitle(BuildContext context, String title) {
-    return Text(
-      title,
-      style: Theme.of(context).textTheme.titleLarge,
-    );
+    return Text(title, style: Theme.of(context).textTheme.titleLarge);
   }
 
   Widget _fieldError(BuildContext context, String message) {
@@ -356,9 +350,8 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       padding: const EdgeInsets.only(top: AppSpacing.xs),
       child: Text(
         message,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.error,
-            ),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: Theme.of(context).colorScheme.error),
       ),
     );
   }
@@ -394,12 +387,10 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       'password': _password.text,
       'password_confirmation': _passwordConfirmation.text,
 
-      if (_phone.text.trim().isNotEmpty)
-        'phone': _phone.text.trim(),
+      if (_phone.text.trim().isNotEmpty) 'phone': _phone.text.trim(),
 
       if (widget.accountType == AccountType.student) ...{
-        if (_dateOfBirth != null)
-          'date_of_birth': _formatDate(_dateOfBirth!),
+        if (_dateOfBirth != null) 'date_of_birth': _formatDate(_dateOfBirth!),
 
         if (_schoolName.text.trim().isNotEmpty)
           'school_name': _schoolName.text.trim(),
@@ -409,8 +400,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       },
 
       if (widget.accountType == AccountType.teacher) ...{
-        if (_bio.text.trim().isNotEmpty)
-          'bio': _bio.text.trim(),
+        if (_bio.text.trim().isNotEmpty) 'bio': _bio.text.trim(),
 
         if (_qualification.text.trim().isNotEmpty)
           'qualification': _qualification.text.trim(),
