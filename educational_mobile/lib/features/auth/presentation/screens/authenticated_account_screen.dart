@@ -43,7 +43,7 @@ class AuthenticatedAccountScreen extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              'Your authentication is connected. Role-specific dashboards are not part of this release.',
+              'Manage your profile, linked accounts and tutorial-centre memberships.',
               style: theme.textTheme.bodyLarge,
             ),
             const SizedBox(height: AppSpacing.lg),

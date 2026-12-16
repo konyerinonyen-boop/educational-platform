@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('restored teacher role shows account context, not a dashboard', (
+  testWidgets('restored teacher role opens the teacher dashboard', (
     tester,
   ) async {
     final AuthController controller = AuthController(
@@ -18,10 +18,10 @@ void main() {
     await tester.pumpWidget(MyApp(controller: controller));
     await tester.pumpAndSettle();
 
-    expect(find.text('Your account'), findsOneWidget);
-    expect(find.text('Hello, Ada'), findsOneWidget);
-    expect(find.text('Teacher'), findsOneWidget);
-    expect(find.textContaining('dashboards are not part'), findsOneWidget);
+    expect(find.text('AXORA'), findsOneWidget);
+    expect(find.text('Welcome back, Ada'), findsOneWidget);
+    expect(find.text('Make every lesson count'), findsOneWidget);
+    expect(find.text('Teaching profile'), findsOneWidget);
   });
 
   testWidgets('welcome flow offers the three server-supported account types', (

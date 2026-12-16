@@ -26,11 +26,11 @@ class _AuthenticatedAppShellState extends State<AuthenticatedAppShell> {
   ];
 
   String? _selectedRole;
+  int? _selectedContextId;
   int _selectedDestination = 0;
 
-  List<String> get _availableRoles => _supportedRoles
-      .where(widget.user.roles.contains)
-      .toList(growable: false);
+  List<String> get _availableRoles =>
+      _supportedRoles.where(widget.user.roles.contains).toList(growable: false);
 
   bool get _hasOwnerAccess => widget.user.roles.contains('tutorial_owner');
 
@@ -38,6 +38,23 @@ class _AuthenticatedAppShellState extends State<AuthenticatedAppShell> {
   void initState() {
     super.initState();
     _selectedRole = _initialRole;
+    _selectedContextId = _firstContextFor(_selectedRole);
+  }
+
+  @override
+  void didUpdateWidget(covariant AuthenticatedAppShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.user.id != widget.user.id ||
+        !_sameRoles(oldWidget.user.roles, widget.user.roles) ||
+        !_availableRoles.contains(_selectedRole)) {
+      _selectedRole = _initialRole;
+      _selectedContextId = _firstContextFor(_selectedRole);
+      _selectedDestination = 0;
+    }
+  }
+
+  bool _sameRoles(List<String> first, List<String> second) {
+    return first.length == second.length && first.toSet().containsAll(second);
   }
 
   String? get _initialRole {
@@ -88,9 +105,8 @@ class _AuthenticatedAppShellState extends State<AuthenticatedAppShell> {
               actions: [
                 IconButton(
                   tooltip: 'Your account',
-                  onPressed: () => setState(
-                    () => _selectedDestination = accountIndex,
-                  ),
+                  onPressed: () =>
+                      setState(() => _selectedDestination = accountIndex),
                   icon: const Icon(Icons.person_outline),
                 ),
                 IconButton(
@@ -115,7 +131,15 @@ class _AuthenticatedAppShellState extends State<AuthenticatedAppShell> {
         user: user,
         role: _selectedRole,
         roleChoices: _availableRoles,
-        onRoleChanged: (role) => setState(() => _selectedRole = role),
+        contextChoices: _contextsForRole(_selectedRole),
+        selectedContextId: _currentContextId,
+        onRoleChanged: (role) {
+          setState(() {
+            _selectedRole = role;
+            _selectedContextId = _firstContextFor(role);
+          });
+        },
+        onContextChanged: (id) => setState(() => _selectedContextId = id),
         onBrowseCentres: () => _selectDestination(1),
         onManageCentres: () {
           final int ownerIndex = destinations.indexWhere(
@@ -139,5 +163,37 @@ class _AuthenticatedAppShellState extends State<AuthenticatedAppShell> {
 
   void _selectDestination(int index) {
     setState(() => _selectedDestination = index);
+  }
+
+  List<DashboardContext> _contextsForRole(String? role) {
+    if (role == 'tutorial_owner') {
+      return widget.user.ownedTutorials
+          .map((tutorial) => (id: tutorial.id, label: tutorial.name))
+          .toList(growable: false);
+    }
+
+    return widget.user.tutorialMemberships
+        .where((membership) => membership.role == role)
+        .map(
+          (membership) => (
+            id: membership.tutorialId,
+            label: membership.tutorialName ?? 'Tutorial centre',
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  int? _firstContextFor(String? role) {
+    final List<DashboardContext> contexts = _contextsForRole(role);
+    return contexts.isEmpty ? null : contexts.first.id;
+  }
+
+  int? get _currentContextId {
+    final List<DashboardContext> contexts = _contextsForRole(_selectedRole);
+    if (contexts.any((context) => context.id == _selectedContextId)) {
+      return _selectedContextId;
+    }
+
+    return contexts.isEmpty ? null : contexts.first.id;
   }
 }
