@@ -1,0 +1,143 @@
+import 'package:educational_mobile/design_system/design_system.dart';
+import 'package:educational_mobile/features/auth/data/models/auth_user.dart';
+import 'package:educational_mobile/features/auth/presentation/screens/authenticated_account_screen.dart';
+import 'package:educational_mobile/features/auth/state/auth_scope.dart';
+import 'package:educational_mobile/features/tutorial_centres/presentation/screens/tutorial_centres_screen.dart';
+import 'package:educational_mobile/features/tutorial_centres/presentation/screens/tutorial_owner_centres_screen.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'role_dashboard_screen.dart';
+
+class AuthenticatedAppShell extends StatefulWidget {
+  const AuthenticatedAppShell({required this.user, super.key});
+
+  final AuthUser user;
+
+  @override
+  State<AuthenticatedAppShell> createState() => _AuthenticatedAppShellState();
+}
+
+class _AuthenticatedAppShellState extends State<AuthenticatedAppShell> {
+  static const List<String> _supportedRoles = [
+    'tutorial_owner',
+    'student',
+    'teacher',
+    'tutorial_staff',
+  ];
+
+  String? _selectedRole;
+  int _selectedDestination = 0;
+
+  List<String> get _availableRoles => _supportedRoles
+      .where(widget.user.roles.contains)
+      .toList(growable: false);
+
+  bool get _hasOwnerAccess => widget.user.roles.contains('tutorial_owner');
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedRole = _initialRole;
+  }
+
+  String? get _initialRole {
+    for (final String role in _supportedRoles) {
+      if (widget.user.roles.contains(role)) {
+        return role;
+      }
+    }
+
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AuthUser user = widget.user;
+    final List<NavigationDestination> destinations = [
+      const NavigationDestination(
+        icon: Icon(Icons.space_dashboard_outlined),
+        selectedIcon: Icon(Icons.space_dashboard),
+        label: 'Overview',
+      ),
+      const NavigationDestination(icon: Icon(Icons.search), label: 'Discover'),
+      if (_hasOwnerAccess)
+        const NavigationDestination(
+          icon: Icon(Icons.apartment_outlined),
+          selectedIcon: Icon(Icons.apartment),
+          label: 'My centres',
+        ),
+      const NavigationDestination(
+        icon: Icon(Icons.person_outline),
+        selectedIcon: Icon(Icons.person),
+        label: 'Account',
+      ),
+    ];
+    final int accountIndex = destinations.length - 1;
+    final bool isOverview = _selectedDestination == 0;
+    final auth = AuthScope.of(context);
+
+    return AppAdaptiveScaffold(
+      destinations: destinations,
+      selectedIndex: _selectedDestination,
+      onDestinationSelected: (index) {
+        setState(() => _selectedDestination = index);
+      },
+      appBar: isOverview
+          ? AppBar(
+              title: const Text('AXORA'),
+              actions: [
+                IconButton(
+                  tooltip: 'Your account',
+                  onPressed: () => setState(
+                    () => _selectedDestination = accountIndex,
+                  ),
+                  icon: const Icon(Icons.person_outline),
+                ),
+                IconButton(
+                  tooltip: 'Sign out',
+                  onPressed: auth.state.isLoading ? null : auth.logout,
+                  icon: const Icon(Icons.logout),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+              ],
+            )
+          : null,
+      body: _pageForDestination(user, destinations),
+    );
+  }
+
+  Widget _pageForDestination(
+    AuthUser user,
+    List<NavigationDestination> destinations,
+  ) {
+    if (_selectedDestination == 0) {
+      return RoleDashboardScreen(
+        user: user,
+        role: _selectedRole,
+        roleChoices: _availableRoles,
+        onRoleChanged: (role) => setState(() => _selectedRole = role),
+        onBrowseCentres: () => _selectDestination(1),
+        onManageCentres: () {
+          final int ownerIndex = destinations.indexWhere(
+            (destination) => destination.label == 'My centres',
+          );
+          if (ownerIndex >= 0) {
+            _selectDestination(ownerIndex);
+          }
+        },
+      );
+    }
+
+    final String selectedLabel = destinations[_selectedDestination].label;
+    return switch (selectedLabel) {
+      'Discover' => const TutorialCentresScreen(),
+      'My centres' => const TutorialOwnerCentresScreen(),
+      'Account' => AuthenticatedAccountScreen(user: user),
+      _ => const SizedBox.shrink(),
+    };
+  }
+
+  void _selectDestination(int index) {
+    setState(() => _selectedDestination = index);
+  }
+}

@@ -1,3 +1,5 @@
+import 'dart:ui' show FontVariation;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'app_colors.dart';
@@ -29,6 +31,7 @@ abstract final class AppTypography {
       return TextStyle(
         fontFamily: family,
         fontFamilyFallback: fallbackFamilies,
+        fontVariations: [FontVariation('wght', weight.value.toDouble())],
         fontSize: size,
         fontWeight: weight,
         height: height,
@@ -70,6 +73,10 @@ abstract final class AppTypography {
     TextStyle? dataStyle(TextStyle? style) => style?.copyWith(
       fontFamily: dataFamily,
       fontFamilyFallback: fallbackFamilies,
+      fontVariations: [
+        FontVariation('opsz', style.fontSize ?? 14),
+        FontVariation('wght', style.fontWeight?.value.toDouble() ?? 400),
+      ],
     );
 
     return base.copyWith(

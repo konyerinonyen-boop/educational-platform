@@ -7,6 +7,7 @@ import 'screens/authenticated_account_screen.dart';
 import 'screens/email_verification_screen.dart';
 import 'screens/google_onboarding_screen.dart';
 import 'screens/welcome_screen.dart';
+import '../../dashboard/presentation/authenticated_app_shell.dart';
 
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
@@ -46,7 +47,7 @@ class _AuthGateState extends State<AuthGate> {
         return const GoogleOnboardingScreen();
       }
 
-      return AuthenticatedAccountScreen(user: user);
+      return AuthenticatedAppShell(user: user);
     }
 
     if (state.registrationComplete) {
