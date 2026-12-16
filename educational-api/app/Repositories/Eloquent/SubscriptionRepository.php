@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Repositories\Eloquent;
+
+use App\Models\Subscription;
+use App\Models\Tutorial;
+use App\Repositories\Contracts\SubscriptionRepositoryInterface;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
+
+class SubscriptionRepository implements SubscriptionRepositoryInterface
+{
+    public function currentFor(Tutorial $tutorial): ?Subscription
+    {
+        return $tutorial->subscriptions()
+            ->with(['plan.entitlements'])
+            ->whereIn('status', [
+                Subscription::PENDING,
+                Subscription::TRIALING,
+                Subscription::ACTIVE,
+                Subscription::PAST_DUE,
+                Subscription::GRACE,
+                Subscription::SUSPENDED,
+            ])
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    public function historyFor(Tutorial $tutorial): Collection
+    {
+        return $tutorial->subscriptions()->with('plan')->latest()->get();
+    }
+
+    public function invoicesFor(Tutorial $tutorial, int $perPage = 20): LengthAwarePaginator
+    {
+        return $tutorial->subscriptionInvoices()
+            ->with(['subscription.plan', 'payments'])
+            ->latest()
+            ->paginate($perPage);
+    }
+
+    public function dueForExpiration(): Collection
+    {
+        return Subscription::query()
+            ->with(['plan.entitlements', 'tutorial'])
+            ->whereIn('status', [Subscription::TRIALING, Subscription::ACTIVE, Subscription::PAST_DUE, Subscription::GRACE])
+            ->where(function ($query): void {
+                $query->where(function ($query): void {
+                    $query->whereNotNull('grace_ends_at')->where('grace_ends_at', '<=', now());
+                })->orWhere(function ($query): void {
+                    $query->whereNull('grace_ends_at')->whereNotNull('ends_at')->where('ends_at', '<=', now());
+                });
+            })
+            ->get();
+    }
+}

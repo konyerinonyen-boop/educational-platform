@@ -1,6 +1,9 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Admin\SubscriptionAdminController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\SubscriptionController;
+use App\Http\Controllers\Api\V1\SubscriptionWebhookController;
 use App\Http\Controllers\Api\V1\TutorialController;
 use App\Http\Controllers\Api\V1\TutorialInvitationController;
 use Illuminate\Http\Request;
@@ -24,6 +27,10 @@ Route::get('/user', function (Request $request) {
 */
 
 Route::prefix('v1')->group(function () {
+
+    Route::get('/subscription-plans', [SubscriptionController::class, 'plans']);
+    Route::post('/subscriptions/webhooks/{provider}', SubscriptionWebhookController::class)
+        ->middleware('throttle:60,1');
 
     /*
     |--------------------------------------------------------------------------
@@ -140,6 +147,38 @@ Route::prefix('v1')->group(function () {
 
         // Approve or reject a membership request
         Route::patch('/tutorials/{tutorial}/memberships/{membership}', [TutorialController::class, 'reviewMembership']);
+
+        /*
+        |--------------------------------------------------------------------------
+        | Business Subscriptions and Entitlements
+        |--------------------------------------------------------------------------
+        */
+        Route::prefix('businesses/{tutorial}/subscription')->group(function () {
+            Route::get('/', [SubscriptionController::class, 'current']);
+            Route::get('/entitlements', [SubscriptionController::class, 'entitlements']);
+            Route::get('/dashboard', [SubscriptionController::class, 'dashboard']);
+            Route::get('/history', [SubscriptionController::class, 'history']);
+            Route::get('/invoices', [SubscriptionController::class, 'invoices']);
+            Route::post('/checkout', [SubscriptionController::class, 'checkout']);
+            Route::post('/invoices/{invoice}/initialize', [SubscriptionController::class, 'initializePayment']);
+            Route::post('/verify', [SubscriptionController::class, 'verifyPayment']);
+            Route::post('/change-plan', [SubscriptionController::class, 'changePlan']);
+            Route::post('/cancel', [SubscriptionController::class, 'cancel']);
+            Route::post('/renew', [SubscriptionController::class, 'renew']);
+        });
+
+        Route::middleware('can:manage subscriptions')->prefix('admin/subscriptions')->group(function () {
+            Route::get('/plans', [SubscriptionAdminController::class, 'plans']);
+            Route::post('/plans', [SubscriptionAdminController::class, 'storePlan']);
+            Route::patch('/plans/{plan}', [SubscriptionAdminController::class, 'updatePlan']);
+            Route::get('/', [SubscriptionAdminController::class, 'subscriptions']);
+            Route::get('/businesses/{tutorial}/history', [SubscriptionAdminController::class, 'history']);
+            Route::post('/businesses/{tutorial}/grant', [SubscriptionAdminController::class, 'grant']);
+            Route::post('/businesses/{tutorial}/revoke', [SubscriptionAdminController::class, 'revoke']);
+            Route::post('/businesses/{tutorial}/suspend', [SubscriptionAdminController::class, 'suspend']);
+            Route::post('/businesses/{tutorial}/reactivate', [SubscriptionAdminController::class, 'reactivate']);
+            Route::get('/businesses/{tutorial}/audit-logs', [SubscriptionAdminController::class, 'auditLogs']);
+        });
 
 
         /*
