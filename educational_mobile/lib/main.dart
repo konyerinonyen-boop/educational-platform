@@ -165,7 +165,7 @@ class _MyAppState extends State<MyApp> {
       child: TutorialCentreScope(
         controller: _tutorialCentreController,
         child: MaterialApp(
-          title: 'Educational Platform',
+          title: 'AXORA',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,
           darkTheme: AppTheme.dark,

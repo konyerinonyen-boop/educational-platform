@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../auth/data/models/auth_user.dart';
 import '../../../auth/state/auth_scope.dart';
+import '../../../dashboard/presentation/dashboard_hero.dart';
 import '../../data/models/tutorial_centre.dart';
 import '../../state/tutorial_centre_controller.dart';
 import '../../state/tutorial_centre_scope.dart';
@@ -100,6 +101,14 @@ class _TutorialCentresScreenState extends State<TutorialCentresScreen> {
                   ),
                   child: Column(
                     children: [
+                      const DashboardHero(
+                        imageAsset:
+                            'assets/images/dashboard/tutorial-discovery.webp',
+                        title: 'Find your learning community',
+                        subtitle: 'Explore tutorial centres and choose the joining option that works for you.',
+                        height: 180,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
                       TextField(
                         controller: _searchController,
                         onChanged: (value) => setState(() => _search = value),

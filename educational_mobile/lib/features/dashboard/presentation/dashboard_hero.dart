@@ -6,12 +6,14 @@ class DashboardHero extends StatelessWidget {
     required this.imageAsset,
     required this.title,
     required this.subtitle,
+    this.height = 224,
     super.key,
   });
 
   final String imageAsset;
   final String title;
   final String subtitle;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -20,7 +22,7 @@ class DashboardHero extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppRadii.lg),
       child: SizedBox(
-        height: 224,
+        height: height,
         child: Stack(
           fit: StackFit.expand,
           children: [

@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../state/auth_controller.dart';
 import '../state/auth_scope.dart';
 import '../state/auth_state.dart';
-import 'screens/authenticated_account_screen.dart';
 import 'screens/email_verification_screen.dart';
 import 'screens/google_onboarding_screen.dart';
 import 'screens/welcome_screen.dart';

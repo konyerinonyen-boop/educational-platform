@@ -209,8 +209,7 @@ class RoleDashboardScreen extends StatelessWidget {
         if (memberships.isEmpty)
           AppEmptyState(
             title: 'No tutorial centres yet',
-            description:
-                'Explore learning communities and join a centre that fits your goals.',
+            description: 'Explore learning communities and join a centre that fits your goals.',
             icon: Icons.groups_outlined,
             action: AppButton(
               label: 'Discover tutorial centres',
@@ -341,9 +340,7 @@ class RoleDashboardScreen extends StatelessWidget {
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.business_outlined),
-                    title: Text(
-                      membership.tutorialName ?? 'Tutorial centre',
-                    ),
+                    title: Text(membership.tutorialName ?? 'Tutorial centre'),
                     subtitle: Text(_statusLabel(membership.status)),
                   ),
               const SizedBox(height: AppSpacing.sm),
