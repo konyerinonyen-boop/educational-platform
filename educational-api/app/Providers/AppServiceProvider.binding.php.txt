@@ -1,0 +1,10 @@
+Add these imports to App\Providers\AppServiceProvider.php:
+
+use App\Repositories\Contracts\AuthOtpRepositoryInterface;
+use App\Repositories\Eloquent\EloquentAuthOtpRepository;
+
+Then add this binding inside register():
+
+$this->app->bind(AuthOtpRepositoryInterface::class, EloquentAuthOtpRepository::class);
+
+Do not replace the existing provider; retain its current user, tutorial, subscription and payment bindings.

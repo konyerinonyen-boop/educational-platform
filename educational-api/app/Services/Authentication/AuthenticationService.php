@@ -294,6 +294,26 @@ class AuthenticationService
         return $this->getAuthenticatedUser($user);
     }
 
+
+    /**
+     * Check whether the account exists before requesting a password reset.
+     *
+     * @return string Laravel password broker status.
+     */
+    public function sendPasswordResetLink(string $email): string
+    {
+        $user = $this->users->findByEmail($email);
+
+        if ($user === null) {
+            return Password::INVALID_USER;
+        }
+
+        return (string) Password::sendResetLink([
+            'email' => $user->email,
+        ]);
+    }
+
+
     /**
      * Reset a password through Laravel's Password broker and revoke all
      * existing tokens so stolen sessions cannot survive the reset.

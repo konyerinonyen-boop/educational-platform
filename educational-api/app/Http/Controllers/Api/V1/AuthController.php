@@ -20,6 +20,7 @@ use App\Services\Authentication\GoogleAuthenticationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password;
 
 class AuthController extends Controller
@@ -125,12 +126,56 @@ class AuthController extends Controller
         ]);
     }
 
+    
     public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
-        Password::sendResetLink($request->validated());
+        $email = $request->validated('email');
 
-        return $this->jsonResponse(true, 'If an account exists for that email, a password reset link has been sent.', null, 202);
+        $status = $this->authentication->sendPasswordResetLink($email);
+
+        if ($status === Password::RESET_LINK_SENT) {
+            return $this->jsonResponse(
+                true,
+                'Your password reset link has been sent. Please check your inbox and spam folder.',
+                null,
+                202
+            );
+        }
+
+        if ($status === Password::INVALID_USER) {
+            return $this->jsonResponse(
+                false,
+                'We could not find an account with that email address. Please check your email or create an account.',
+                [
+                    'email' => [
+                        'No account is registered with this email address.',
+                    ],
+                ],
+                404
+            );
+        }
+
+        if ($status === Password::RESET_THROTTLED) {
+            return $this->jsonResponse(
+                false,
+                'You recently requested a password reset. Please wait a few minutes before trying again.',
+                null,
+                429
+            );
+        }
+
+        Log::warning('Password reset request could not be processed.', [
+            'status' => $status,
+        ]);
+
+        return $this->jsonResponse(
+            false,
+            'We could not send your password reset email right now. Please try again later.',
+            null,
+            500
+        );
     }
+
 
     public function resetPassword(ResetPasswordRequest $request): JsonResponse
     {
