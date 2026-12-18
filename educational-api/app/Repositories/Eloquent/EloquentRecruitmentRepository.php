@@ -167,6 +167,15 @@ class EloquentRecruitmentRepository implements RecruitmentRepositoryInterface
             ->paginate(20);
     }
 
+    public function paginateCentreEmployments(Tutorial $tutorial): LengthAwarePaginator
+    {
+        return TutorialEmployment::query()
+            ->where('tutorial_id', $tutorial->getKey())
+            ->with('user:id,name,email')
+            ->latest()
+            ->paginate(20);
+    }
+
     public function findEmploymentForCentre(Tutorial $tutorial, int $id): ?TutorialEmployment
     {
         return TutorialEmployment::query()

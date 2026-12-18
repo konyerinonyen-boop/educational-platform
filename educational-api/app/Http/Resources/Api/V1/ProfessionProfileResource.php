@@ -5,6 +5,7 @@ namespace App\Http\Resources\Api\V1;
 use App\Models\ProfessionProfile;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\Storage;
 
 /** @mixin ProfessionProfile */
 class ProfessionProfileResource extends JsonResource
@@ -24,7 +25,7 @@ class ProfessionProfileResource extends JsonResource
                 'name' => $profession->name,
                 'category' => $profession->category,
             ])->values()),
-            'profile_photo_url' => $this->profile_photo_path ? route('api.v1.profession-profile-photo', $this->user_id) : null,
+            'profile_photo_url' => $this->profile_photo_path ? Storage::disk('public')->url($this->profile_photo_path) : null,
             'bio' => $this->bio,
             'qualifications' => $this->whenLoaded('qualifications'),
             'work_experiences' => $this->whenLoaded('workExperiences'),

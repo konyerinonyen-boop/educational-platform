@@ -50,6 +50,8 @@ interface RecruitmentRepositoryInterface
 
     public function paginateUserEmployments(int $userId): LengthAwarePaginator;
 
+    public function paginateCentreEmployments(Tutorial $tutorial): LengthAwarePaginator;
+
     public function findEmploymentForCentre(Tutorial $tutorial, int $id): ?TutorialEmployment;
 
     public function saveEmployment(TutorialEmployment $employment, array $attributes): TutorialEmployment;

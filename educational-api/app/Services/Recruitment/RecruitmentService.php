@@ -54,6 +54,20 @@ class RecruitmentService
             ?? $user->professionProfile()->create();
     }
 
+    public function applicationCvPath(User $actor, int $applicationId): string
+    {
+        $application = $this->recruitment->findApplication($applicationId);
+        if ($application === null || $application->cv_path === null) {
+            throw new \Illuminate\Database\Eloquent\ModelNotFoundException();
+        }
+
+        if ((int) $application->applicant_id !== (int) $actor->getKey()) {
+            $this->assertCanManageRecruitment($actor, $application->vacancy->tutorial);
+        }
+
+        return $application->cv_path;
+    }
+
     /** @param array<string, mixed> $attributes */
     public function updateProfessionProfile(User $user, array $attributes): ProfessionProfile
     {
@@ -272,6 +286,13 @@ class RecruitmentService
     public function myEmployments(User $user): LengthAwarePaginator
     {
         return $this->recruitment->paginateUserEmployments($user->getKey());
+    }
+
+    public function centreEmployments(User $actor, Tutorial $tutorial): LengthAwarePaginator
+    {
+        $this->assertCanManageRecruitment($actor, $tutorial);
+
+        return $this->recruitment->paginateCentreEmployments($tutorial);
     }
 
     /** @param array<string, mixed> $attributes */

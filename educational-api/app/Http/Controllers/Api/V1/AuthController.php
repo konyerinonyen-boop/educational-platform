@@ -4,38 +4,38 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Exceptions\Authentication\InactiveAccountException;
 use App\Exceptions\Authentication\InvalidCredentialsException;
-use App\Exceptions\Authentication\InvalidVerificationLinkException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\CompleteOnboardingRequest;
 use App\Http\Requests\Api\V1\ForgotPasswordRequest;
 use App\Http\Requests\Api\V1\GoogleLoginRequest;
 use App\Http\Requests\Api\V1\LoginRequest;
 use App\Http\Requests\Api\V1\RegisterRequest;
-use App\Http\Requests\Api\V1\ResetPasswordRequest;
+use App\Http\Requests\Api\V1\ResetPasswordOtpRequest;
+use App\Http\Requests\Api\V1\VerifyEmailOtpRequest;
 use App\Http\Resources\Api\V1\UserResource;
-use App\Http\Responses\Api\V1\EmailVerificationResultResponse;
 use App\Models\User;
 use App\Services\Authentication\AuthenticationService;
+use App\Services\Authentication\EmailOtpService;
 use App\Services\Authentication\GoogleAuthenticationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Password;
+use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
     public function __construct(
         private readonly AuthenticationService $authentication,
         private readonly GoogleAuthenticationService $googleAuthentication,
+        private readonly EmailOtpService $emailOtp,
     ) {}
 
     public function register(RegisterRequest $request): JsonResponse
     {
         $user = $this->authentication->register($request->validated());
 
-        return $this->jsonResponse(true, 'Registration successful. Please verify your email address.', [
+        return $this->jsonResponse(true, 'Registration successful. A six-digit verification code has been sent to your email address.', [
             'user' => UserResource::make($user)->resolve($request),
+            'email_verification_required' => true,
         ], 201);
     }
 
@@ -64,12 +64,7 @@ class AuthController extends Controller
         $result = $this->googleAuthentication->signIn($request->validated('id_token'));
 
         if ($result === null) {
-            return $this->jsonResponse(
-                false,
-                'Google sign-in failed. The token may be invalid or the account may already exist.',
-                null,
-                401,
-            );
+            return $this->jsonResponse(false, 'Google sign-in failed. The token may be invalid or the account may already exist.', null, 401);
         }
 
         $user = $this->authentication->getAuthenticatedUser($result['user']);
@@ -87,16 +82,10 @@ class AuthController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-
         $result = $this->googleAuthentication->link($user, $request->validated('id_token'));
 
         if ($result === null) {
-            return $this->jsonResponse(
-                false,
-                'Google account linking failed. The token may be invalid or the Google account may already be linked.',
-                null,
-                401,
-            );
+            return $this->jsonResponse(false, 'Google account linking failed. The token may be invalid or the Google account may already be linked.', null, 401);
         }
 
         $user = $this->authentication->getAuthenticatedUser($result['user']);
@@ -126,66 +115,79 @@ class AuthController extends Controller
         ]);
     }
 
-    
+    /**
+     * Send a password-reset OTP. The response is deliberately identical for
+     * registered and unregistered email addresses to prevent account discovery.
+     */
     public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
-        $email = $request->validated('email');
-
-        $status = $this->authentication->sendPasswordResetLink($email);
-
-        if ($status === Password::RESET_LINK_SENT) {
-            return $this->jsonResponse(
-                true,
-                'Your password reset link has been sent. Please check your inbox and spam folder.',
-                null,
-                202
-            );
-        }
-
-        if ($status === Password::INVALID_USER) {
-            return $this->jsonResponse(
-                false,
-                'We could not find an account with that email address. Please check your email or create an account.',
-                [
-                    'email' => [
-                        'No account is registered with this email address.',
-                    ],
-                ],
-                404
-            );
-        }
-
-        if ($status === Password::RESET_THROTTLED) {
-            return $this->jsonResponse(
-                false,
-                'You recently requested a password reset. Please wait a few minutes before trying again.',
-                null,
-                429
-            );
-        }
-
-        Log::warning('Password reset request could not be processed.', [
-            'status' => $status,
-        ]);
+        $this->emailOtp->requestPasswordResetCode($request->validated('email'));
 
         return $this->jsonResponse(
-            false,
-            'We could not send your password reset email right now. Please try again later.',
+            true,
+            'If an account exists for that email address, a password reset code has been sent.',
             null,
-            500
+            202,
         );
     }
 
-
-    public function resetPassword(ResetPasswordRequest $request): JsonResponse
+    public function resetPassword(ResetPasswordOtpRequest $request): JsonResponse
     {
-        $status = $this->authentication->resetPassword($request->validated());
+        $data = $request->validated();
 
-        if ($status !== Password::PASSWORD_RESET) {
-            return $this->jsonResponse(false, __($status), null, 422);
+        $this->emailOtp->resetPassword(
+            $data['email'],
+            $data['code'],
+            $data['password'],
+        );
+
+        return $this->jsonResponse(
+            true,
+            'Password reset successful. All existing sessions have been signed out. Please sign in again.',
+            null,
+        );
+    }
+
+    /**
+     * Verify email by OTP. This endpoint is public because a newly registered
+     * user does not yet have an authenticated API session.
+     */
+    public function verifyEmailCode(VerifyEmailOtpRequest $request): JsonResponse
+    {
+        $data = $request->validated();
+        $user = User::query()->where('email', mb_strtolower(trim($data['email'])))->first();
+
+        if ($user === null) {
+            throw ValidationException::withMessages([
+                'code' => 'The verification code is invalid or has expired.',
+            ]);
         }
 
-        return $this->jsonResponse(true, 'Password reset successful. Please sign in with your new password.', null);
+        $this->emailOtp->verifyEmailCode($user, $data['code']);
+        $user = $this->authentication->getAuthenticatedUser($user);
+
+        return $this->jsonResponse(true, 'Email address verified successfully.', [
+            'user' => UserResource::make($user)->resolve($request),
+            'email_verified' => true,
+        ]);
+    }
+
+    public function resendVerificationCode(ForgotPasswordRequest $request): JsonResponse
+    {
+        $email = mb_strtolower(trim($request->validated('email')));
+        $user = User::query()->where('email', $email)->first();
+
+        // Do not disclose whether an email address belongs to an account.
+        if ($user !== null && ! $user->hasVerifiedEmail()) {
+            $this->emailOtp->resendVerificationCode($user);
+        }
+
+        return $this->jsonResponse(
+            true,
+            'If the account requires email verification, a new code has been sent.',
+            null,
+            202,
+        );
     }
 
     public function logout(Request $request): JsonResponse
@@ -206,38 +208,6 @@ class AuthController extends Controller
         return $this->jsonResponse(true, 'Authenticated user retrieved successfully.', [
             'user' => UserResource::make($user)->resolve($request),
         ]);
-    }
-
-    public function sendVerificationNotification(Request $request): JsonResponse
-    {
-        /** @var User $user */
-        $user = $request->user();
-
-        if (! $this->authentication->sendVerificationNotification($user)) {
-            return $this->jsonResponse(true, 'Email address is already verified.', null);
-        }
-
-        return $this->jsonResponse(true, 'Verification email sent.', null, 202);
-    }
-
-    public function verifyEmail(int $id, string $hash): Response
-    {
-        try {
-            $this->authentication->verifyEmail($id, $hash);
-        } catch (InvalidVerificationLinkException $exception) {
-            return EmailVerificationResultResponse::failure($exception->getMessage());
-        }
-
-        return EmailVerificationResultResponse::success(config('services.frontend.sign_in_url'));
-    }
-
-    public function verifyEmailResult(int $id, string $hash): Response
-    {
-        if ($this->authentication->emailAlreadyVerified($id, $hash)) {
-            return EmailVerificationResultResponse::alreadyVerified(config('services.frontend.sign_in_url'));
-        }
-
-        return $this->verifyEmail($id, $hash);
     }
 
     /**
