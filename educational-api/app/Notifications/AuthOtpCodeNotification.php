@@ -27,23 +27,24 @@ class AuthOtpCodeNotification extends Notification implements ShouldQueue
     {
         $isVerification = $this->purpose === 'email_verification';
 
-        $name = $notifiable->first_name
-            ?: $notifiable->name
-            ?: 'there';
+        $subject = $isVerification
+            ? 'Your AXORA verification code'
+            : 'Your AXORA password reset code';
 
-        $copyCodeUrl = route('auth.otp.copy').'#code='.rawurlencode($this->code);
+        $message = $isVerification
+            ? 'Use this code to verify your email address in AXORA.'
+            : 'Use this code to reset your AXORA password.';
+
+        $data = [
+            'code' => $this->code,
+            'message' => $message,
+        ];
 
         return (new MailMessage)
-            ->subject(
-                $isVerification
-                    ? 'Your AXORA verification code'
-                    : 'Your AXORA password reset code'
-            )
-            ->view('emails.otp', [
-                'name' => $name,
-                'code' => $this->code,
-                'copyCodeUrl' => $copyCodeUrl,
-                'isVerification' => $isVerification,
-            ]);
+            ->subject($subject)
+            ->view([
+                'emails.otp',
+                'emails.otp-text',
+            ], $data);
     }
 }
