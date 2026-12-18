@@ -93,7 +93,7 @@ class SubscriptionAdminController extends Controller
 
     public function auditLogs(Tutorial $tutorial): JsonResponse
     {
-        $logs = SubscriptionAuditLog::query()->where('tutorial_id', $tutorial->getKey())->with('actor:id,name,email')->latest()->get();
+        $logs = SubscriptionAuditLog::query()->where('tutorial_id', $tutorial->billingBusiness()->getKey())->with('actor:id,name,email')->latest()->get();
 
         return $this->response('Subscription audit logs retrieved successfully.', ['logs' => $logs]);
     }

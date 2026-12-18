@@ -8,19 +8,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class AuthOtpCode extends Model
 {
     protected $fillable = [
-        'user_id',
-        'email',
-        'purpose',
-        'code_hash',
-        'attempts',
-        'expires_at',
-        'last_sent_at',
-        'consumed_at',
+        'user_id', 'email', 'purpose', 'code_hash', 'attempts',
+        'expires_at', 'last_sent_at', 'consumed_at',
     ];
 
     protected function casts(): array
     {
         return [
+            'attempts' => 'integer',
             'expires_at' => 'datetime',
             'last_sent_at' => 'datetime',
             'consumed_at' => 'datetime',
@@ -35,7 +30,7 @@ class AuthOtpCode extends Model
     public function isUsable(): bool
     {
         return $this->consumed_at === null
-            && $this->expires_at?->isFuture()
+            && $this->expires_at?->isFuture() === true
             && $this->attempts < 5;
     }
 }

@@ -6,6 +6,7 @@ use App\Models\Tutorial;
 use App\Models\TutorialInvitation;
 use App\Models\TutorialMembership;
 use App\Models\User;
+use App\Services\Subscriptions\EntitlementService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -15,8 +16,8 @@ class TutorialInvitationService
 {
     public function __construct(
         private readonly AuthenticationService $authentication,
-    ) {
-    }
+        private readonly EntitlementService $entitlements,
+    ) {}
 
     /**
      * @return array{invitation: TutorialInvitation, token: string, invitation_url: string}
@@ -74,13 +75,18 @@ class TutorialInvitationService
     }
 
     /**
-     * @param array<string, mixed> $attributes
+     * @param  array<string, mixed>  $attributes
      */
     public function register(string $token, array $attributes): User
     {
         return DB::transaction(function () use ($token, $attributes): User {
             $invitation = $this->findUsableInvitation($token, true);
             $user = $this->authentication->registerFromInvitation($attributes, $invitation);
+            $membership = TutorialMembership::query()
+                ->where('tutorial_id', $invitation->tutorial_id)
+                ->where('user_id', $user->getKey())
+                ->firstOrFail();
+            $this->reserveMembershipEntitlement($invitation->tutorial, $membership, $invitation->role);
             $this->consume($invitation);
 
             return $user;
@@ -118,6 +124,7 @@ class TutorialInvitationService
                 ]);
             }
 
+            $this->reserveMembershipEntitlement($invitation->tutorial, $membership, $invitation->role);
             $user->assignRole($this->globalRoleFor($invitation->role));
             $this->ensureRoleProfile($user, $invitation->role);
             $this->consume($invitation);
@@ -175,7 +182,7 @@ class TutorialInvitationService
     {
         return match ($tutorialRole) {
             'student' => 'student',
-            'teacher' => 'teacher',
+            'teacher' => 'profession',
             'staff' => 'tutorial_staff',
             default => throw ValidationException::withMessages([
                 'invitation' => 'This invitation role is not supported.',
@@ -190,7 +197,16 @@ class TutorialInvitationService
         }
 
         if ($tutorialRole === 'teacher') {
-            $user->teacherProfile()->firstOrCreate();
+            $user->professionProfile()->firstOrCreate();
+        }
+    }
+
+    private function reserveMembershipEntitlement(Tutorial $tutorial, TutorialMembership $membership, string $tutorialRole): void
+    {
+        if ($tutorialRole === 'student') {
+            $this->entitlements->reserveMembership($tutorial, $membership, 'students', ['student']);
+        } elseif (in_array($tutorialRole, ['teacher', 'staff'], true)) {
+            $this->entitlements->reserveMembership($tutorial, $membership, 'staff_members', ['teacher', 'staff']);
         }
     }
 }

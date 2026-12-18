@@ -67,6 +67,11 @@ public function sendPasswordResetNotification($token): void
         return $this->hasOne(TeacherProfile::class);
     }
 
+    public function professionProfile(): HasOne
+    {
+        return $this->hasOne(ProfessionProfile::class);
+    }
+
     public function socialAccounts(): HasMany
     {
         return $this->hasMany(SocialAccount::class);
@@ -80,6 +85,11 @@ public function sendPasswordResetNotification($token): void
     public function ownedTutorials(): HasMany
     {
         return $this->hasMany(Tutorial::class, 'owner_user_id');
+    }
+
+    public function tutorialEmployments(): HasMany
+    {
+        return $this->hasMany(TutorialEmployment::class);
     }
 
     public function sentTutorialInvitations(): HasMany

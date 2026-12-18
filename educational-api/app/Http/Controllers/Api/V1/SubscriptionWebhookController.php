@@ -15,7 +15,7 @@ class SubscriptionWebhookController extends Controller
     public function __invoke(Request $request, string $provider): JsonResponse
     {
         $paymentProvider = $this->providers->provider($provider);
-        if (! $paymentProvider->validWebhookSignature($request->getContent(), $request->header('x-paystack-signature'))) {
+        if (! $paymentProvider->validWebhookSignature($request->getContent(), $request->header($paymentProvider->webhookSignatureHeader()))) {
             return response()->json(['success' => false, 'message' => 'Invalid webhook signature.', 'data' => null], 401);
         }
 

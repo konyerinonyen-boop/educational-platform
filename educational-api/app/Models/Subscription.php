@@ -11,18 +11,28 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Subscription extends Model
 {
     public const PENDING = 'pending';
+
+    public const FAILED = 'failed';
+
     public const TRIALING = 'trialing';
+
     public const ACTIVE = 'active';
+
     public const PAST_DUE = 'past_due';
+
     public const GRACE = 'grace';
+
     public const SUSPENDED = 'suspended';
+
     public const CANCELLED = 'cancelled';
+
     public const EXPIRED = 'expired';
 
     public const BILLING_CYCLES = ['monthly', 'annual'];
 
     public const TRANSITIONS = [
-        self::PENDING => [self::TRIALING, self::ACTIVE, self::CANCELLED, self::EXPIRED],
+        self::PENDING => [self::TRIALING, self::ACTIVE, self::FAILED, self::CANCELLED, self::EXPIRED],
+        self::FAILED => [],
         self::TRIALING => [self::ACTIVE, self::PAST_DUE, self::GRACE, self::SUSPENDED, self::CANCELLED, self::EXPIRED],
         self::ACTIVE => [self::PAST_DUE, self::GRACE, self::SUSPENDED, self::CANCELLED, self::EXPIRED],
         self::PAST_DUE => [self::ACTIVE, self::GRACE, self::SUSPENDED, self::CANCELLED, self::EXPIRED],

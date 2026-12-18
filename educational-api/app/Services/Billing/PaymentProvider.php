@@ -17,6 +17,8 @@ interface PaymentProvider
     /** @param array<string, mixed> $payload */
     public function validWebhookSignature(string $payload, ?string $signature): bool;
 
+    public function webhookSignatureHeader(): string;
+
     /** @return array{event_id: string, event_type: string, reference: string}|null */
     public function webhookEvent(array $payload): ?array;
 }

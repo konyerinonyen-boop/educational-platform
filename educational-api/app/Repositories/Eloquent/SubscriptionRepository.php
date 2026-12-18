@@ -10,9 +10,17 @@ use Illuminate\Database\Eloquent\Collection;
 
 class SubscriptionRepository implements SubscriptionRepositoryInterface
 {
+    public function lockBusiness(Tutorial $tutorial): Tutorial
+    {
+        return Tutorial::query()
+            ->whereKey($tutorial->billingBusiness()->getKey())
+            ->lockForUpdate()
+            ->firstOrFail();
+    }
+
     public function currentFor(Tutorial $tutorial): ?Subscription
     {
-        return $tutorial->subscriptions()
+        $subscriptions = $tutorial->billingBusiness()->subscriptions()
             ->with(['plan.entitlements'])
             ->whereIn('status', [
                 Subscription::PENDING,
@@ -21,19 +29,29 @@ class SubscriptionRepository implements SubscriptionRepositoryInterface
                 Subscription::PAST_DUE,
                 Subscription::GRACE,
                 Subscription::SUSPENDED,
+                Subscription::CANCELLED,
+                Subscription::EXPIRED,
             ])
             ->orderByDesc('id')
-            ->first();
+            ->get();
+
+        return $subscriptions->first(fn (Subscription $subscription): bool => $subscription->isEffective())
+            ?? $subscriptions->firstWhere('status', Subscription::PENDING)
+            ?? $subscriptions->first(fn (Subscription $subscription): bool => in_array(
+                $subscription->status,
+                [Subscription::SUSPENDED, Subscription::CANCELLED, Subscription::EXPIRED],
+                true,
+            ));
     }
 
     public function historyFor(Tutorial $tutorial): Collection
     {
-        return $tutorial->subscriptions()->with('plan')->latest()->get();
+        return $tutorial->billingBusiness()->subscriptions()->with('plan')->latest()->get();
     }
 
     public function invoicesFor(Tutorial $tutorial, int $perPage = 20): LengthAwarePaginator
     {
-        return $tutorial->subscriptionInvoices()
+        return $tutorial->billingBusiness()->subscriptionInvoices()
             ->with(['subscription.plan', 'payments'])
             ->latest()
             ->paginate($perPage);

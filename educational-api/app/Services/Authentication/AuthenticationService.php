@@ -31,9 +31,9 @@ class AuthenticationService
     {
         $role = (string) ($attributes['account_type'] ?? 'student');
 
-        if (! in_array($role, ['student', 'teacher', 'tutorial_owner'], true)) {
+        if (! in_array($role, ['student', 'profession', 'tutorial_owner'], true)) {
             throw ValidationException::withMessages([
-                'account_type' => 'Choose student, teacher or tutorial owner.',
+                'account_type' => 'Choose student, profession or tutorial owner.',
             ]);
         }
 
@@ -96,13 +96,26 @@ class AuthenticationService
             ])->save();
         }
 
-        if ($accountRole === 'teacher') {
-            $user->teacherProfile()->create([
+        if (in_array($accountRole, ['profession', 'teacher'], true)) {
+            $user->professionProfile()->create([
+                'primary_profession_id' => $attributes['primary_profession_id'] ?? null,
+                'headline' => $attributes['headline'] ?? null,
                 'bio' => $attributes['bio'] ?? null,
-                'qualification' => $attributes['qualification'] ?? null,
                 'years_experience' => $attributes['years_experience'] ?? null,
-                'subjects' => $attributes['subjects'] ?? null,
+                'skills' => $attributes['skills'] ?? $attributes['subjects'] ?? null,
+                'employment_type' => $attributes['employment_type'] ?? null,
+                'preferred_location' => $attributes['preferred_location'] ?? null,
+                'availability' => $attributes['availability'] ?? 'available',
+                'is_job_seeking' => $attributes['is_job_seeking'] ?? true,
+                'portfolio_url' => $attributes['portfolio_url'] ?? null,
+                'linkedin_url' => $attributes['linkedin_url'] ?? null,
             ]);
+
+            if (! empty($attributes['qualification'])) {
+                $user->professionProfile->qualifications()->create([
+                    'qualification' => $attributes['qualification'],
+                ]);
+            }
         }
 
         if ($accountRole === 'tutorial_owner') {
@@ -150,7 +163,7 @@ class AuthenticationService
     {
         return match ($accountRole) {
             'student' => 'student',
-            'teacher' => 'teacher',
+            'teacher', 'profession' => 'profession',
             'tutorial_owner' => 'tutorial_owner',
             'staff' => 'tutorial_staff',
             default => throw ValidationException::withMessages([
@@ -202,13 +215,26 @@ class AuthenticationService
                 ]);
             }
 
-            if ($accountType === 'teacher') {
-                $user->teacherProfile()->firstOrCreate([], [
+            if ($accountType === 'profession') {
+                $profile = $user->professionProfile()->firstOrCreate([], [
+                    'primary_profession_id' => $attributes['primary_profession_id'] ?? null,
+                    'headline' => $attributes['headline'] ?? null,
                     'bio' => $attributes['bio'] ?? null,
-                    'qualification' => $attributes['qualification'] ?? null,
                     'years_experience' => $attributes['years_experience'] ?? null,
-                    'subjects' => $attributes['subjects'] ?? null,
+                    'skills' => $attributes['skills'] ?? $attributes['subjects'] ?? null,
+                    'employment_type' => $attributes['employment_type'] ?? null,
+                    'preferred_location' => $attributes['preferred_location'] ?? null,
+                    'availability' => $attributes['availability'] ?? 'available',
+                    'is_job_seeking' => $attributes['is_job_seeking'] ?? true,
+                    'portfolio_url' => $attributes['portfolio_url'] ?? null,
+                    'linkedin_url' => $attributes['linkedin_url'] ?? null,
                 ]);
+
+                if (! empty($attributes['qualification'])) {
+                    $profile->qualifications()->firstOrCreate([
+                        'qualification' => $attributes['qualification'],
+                    ]);
+                }
             }
 
             if ($accountType === 'tutorial_owner') {

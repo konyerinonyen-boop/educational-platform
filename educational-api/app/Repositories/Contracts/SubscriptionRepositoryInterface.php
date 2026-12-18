@@ -12,6 +12,8 @@ interface SubscriptionRepositoryInterface
 {
     public function currentFor(Tutorial $tutorial): ?Subscription;
 
+    public function lockBusiness(Tutorial $tutorial): Tutorial;
+
     /** @return Collection<int, Subscription> */
     public function historyFor(Tutorial $tutorial): Collection;
 

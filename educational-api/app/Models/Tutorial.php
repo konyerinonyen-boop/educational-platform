@@ -72,6 +72,16 @@ class Tutorial extends Model
         return $this->hasMany(SubscriptionUsageCounter::class);
     }
 
+    public function jobVacancies(): HasMany
+    {
+        return $this->hasMany(JobVacancy::class);
+    }
+
+    public function employments(): HasMany
+    {
+        return $this->hasMany(TutorialEmployment::class);
+    }
+
     public function activeMemberships(): HasMany
     {
         return $this->memberships()->where('status', 'active');

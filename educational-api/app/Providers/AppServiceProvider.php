@@ -4,8 +4,10 @@ namespace App\Providers;
 
 use App\Models\User;
 use App\Repositories\Contracts\SubscriptionRepositoryInterface;
+use App\Repositories\Contracts\AuthOtpRepositoryInterface;
 use App\Repositories\Contracts\TutorialRepositoryInterface;
 use App\Repositories\Contracts\UserRepositoryInterface;
+use App\Repositories\Eloquent\EloquentAuthOtpRepository;
 use App\Repositories\Eloquent\EloquentTutorialRepository;
 use App\Repositories\Eloquent\EloquentUserRepository;
 use App\Repositories\Eloquent\SubscriptionRepository;
@@ -21,9 +23,15 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(UserRepositoryInterface::class, EloquentUserRepository::class);
         $this->app->bind(TutorialRepositoryInterface::class, EloquentTutorialRepository::class);
         $this->app->bind(SubscriptionRepositoryInterface::class, SubscriptionRepository::class);
-        $this->app->singleton(PaymentProviderManager::class, fn(): PaymentProviderManager => new PaymentProviderManager([
-            new PaystackPaymentProvider(),
-        ]));
+        $this->app->tag([PaystackPaymentProvider::class], 'subscription.payment-providers');
+        $this->app->singleton(
+            PaymentProviderManager::class,
+            fn ($app): PaymentProviderManager => new PaymentProviderManager($app->tagged('subscription.payment-providers')),
+        );
+        $this->app->bind(
+    AuthOtpRepositoryInterface::class,
+    EloquentAuthOtpRepository::class
+);
     }
 
     public function boot(): void
@@ -31,10 +39,10 @@ class AppServiceProvider extends ServiceProvider
         ResetPassword::createUrlUsing(function (User $user, string $token): string {
             $url = config('services.frontend.password_reset_url');
             if (! is_string($url) || $url === '') {
-                return url('/reset-password') . '?' . http_build_query(['token' => $token, 'email' => $user->getEmailForPasswordReset()]);
+                return url('/reset-password').'?'.http_build_query(['token' => $token, 'email' => $user->getEmailForPasswordReset()]);
             }
 
-            return $url . '?' . http_build_query(['token' => $token, 'email' => $user->getEmailForPasswordReset()]);
+            return $url.'?'.http_build_query(['token' => $token, 'email' => $user->getEmailForPasswordReset()]);
         });
     }
 }

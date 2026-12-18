@@ -2,11 +2,13 @@
 
 namespace App\Services\Authentication;
 
+use App\Models\AuthOtpCode;
 use App\Models\User;
 use App\Notifications\AuthOtpCodeNotification;
 use App\Repositories\Contracts\AuthOtpRepositoryInterface;
 use App\Repositories\Contracts\UserRepositoryInterface;
 use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -16,8 +18,8 @@ class EmailOtpService
 {
     private const VERIFICATION = 'email_verification';
     private const PASSWORD_RESET = 'password_reset';
-    private const CODE_TTL_MINUTES = 10;
-    private const RESEND_COOLDOWN_SECONDS = 60;
+    private const TTL_MINUTES = 10;
+    private const RESEND_SECONDS = 60;
     private const MAX_ATTEMPTS = 5;
 
     public function __construct(
@@ -30,145 +32,118 @@ class EmailOtpService
         if ($user->hasVerifiedEmail()) {
             return false;
         }
-
         $this->issueCode($user, self::VERIFICATION);
-
         return true;
-    }
-
-    public function verifyEmailCode(User $user, string $code): void
-    {
-        $otp = $this->otps->latestForUser($user, self::VERIFICATION);
-
-        if (! $this->matches($otp, $code)) {
-            throw ValidationException::withMessages([
-                'code' => 'The verification code is invalid or has expired.',
-            ]);
-        }
-
-        DB::transaction(function () use ($otp, $user): void {
-            $this->otps->consume($otp);
-
-            if (! $user->hasVerifiedEmail()) {
-                $user->forceFill(['email_verified_at' => now()])->save();
-            }
-        });
     }
 
     public function resendVerificationCode(User $user): void
     {
         if ($user->hasVerifiedEmail()) {
-            throw ValidationException::withMessages([
-                'email' => 'This email address is already verified.',
-            ]);
+            throw ValidationException::withMessages(['email' => 'This email address is already verified.']);
         }
-
         $this->issueCode($user, self::VERIFICATION);
     }
 
-    /**
-     * Always returns normally for unknown email addresses to avoid account enumeration.
-     */
-    public function requestPasswordResetCode(string $email): void
+    public function verifyEmailCode(User $authenticatedUser, string $code): void
     {
-        $user = $this->users->findByEmail($email);
+        $valid = DB::transaction(function () use ($authenticatedUser, $code): bool {
+            $user = User::query()->lockForUpdate()->findOrFail($authenticatedUser->getKey());
+            if ($user->hasVerifiedEmail()) {
+                return true;
+            }
+            $otp = $this->otps->lockLatestForUser($user, self::VERIFICATION);
+            if (! $this->validateOtpAndConsume($otp, $code)) {
+                return false;
+            }
+            $user->forceFill(['email_verified_at' => now()])->save();
+            DB::afterCommit(fn () => event(new Verified($user)));
+            return true;
+        });
 
-        if ($user === null || ! is_string($user->password) || $user->password === '') {
-            return;
-        }
-
-        $this->issueCode($user, self::PASSWORD_RESET);
-    }
-
-    public function verifyPasswordResetCode(string $email, string $code): void
-    {
-        $otp = $this->otps->latestUsable($email, self::PASSWORD_RESET);
-
-        if (! $this->matches($otp, $code)) {
+        if (! $valid) {
             throw ValidationException::withMessages([
-                'code' => 'The password reset code is invalid or has expired.',
+                'code' => 'The verification code is invalid, expired, or has reached its attempt limit.',
             ]);
         }
+    }
+
+    public function requestPasswordResetCode(string $email): void
+    {
+        $user = $this->users->findByEmail(mb_strtolower(trim($email)));
+        if ($user === null || ! is_string($user->password) || $user->password === '') {
+            return; // Generic response prevents account enumeration.
+        }
+        $this->issueCode($user, self::PASSWORD_RESET);
     }
 
     public function resetPassword(string $email, string $code, string $password): void
     {
-        $otp = $this->otps->latestUsable($email, self::PASSWORD_RESET);
-
-        if (! $this->matches($otp, $code)) {
-            throw ValidationException::withMessages([
-                'code' => 'The password reset code is invalid or has expired.',
-            ]);
-        }
-
-        $user = $this->users->findByEmail($email);
-
-        if ($user === null) {
-            throw ValidationException::withMessages([
-                'code' => 'The password reset code is invalid or has expired.',
-            ]);
-        }
-
-        DB::transaction(function () use ($otp, $user, $password): void {
-            $this->otps->consume($otp);
-
+        $email = mb_strtolower(trim($email));
+        $valid = DB::transaction(function () use ($email, $code, $password): bool {
+            $user = User::query()->where('email', $email)->lockForUpdate()->first();
+            if ($user === null || ! is_string($user->password) || $user->password === '') {
+                return false;
+            }
+            $otp = $this->otps->lockLatestForEmail($email, self::PASSWORD_RESET);
+            if (! $this->validateOtpAndConsume($otp, $code)) {
+                return false;
+            }
             $user->forceFill([
                 'password' => Hash::make($password),
                 'remember_token' => Str::random(60),
             ])->save();
-
-            // Revoke every existing device/session token after a successful reset.
             $user->tokens()->delete();
-
-            event(new PasswordReset($user));
+            DB::afterCommit(fn () => event(new PasswordReset($user)));
+            return true;
         });
+
+        if (! $valid) {
+            throw ValidationException::withMessages([
+                'code' => 'The password reset code is invalid, expired, or has reached its attempt limit.',
+            ]);
+        }
     }
 
     private function issueCode(User $user, string $purpose): void
     {
+        $code = (string) random_int(100000, 999999);
         $email = mb_strtolower(trim($user->email));
 
-        if ($this->otps->wasRecentlySent($email, $purpose, self::RESEND_COOLDOWN_SECONDS)) {
-            throw ValidationException::withMessages([
-                'email' => 'Please wait 60 seconds before requesting another code.',
-            ]);
-        }
+        DB::transaction(function () use ($user, $email, $purpose, $code): void {
+            // Locking the user row serializes even the first OTP issuance.
+            $lockedUser = User::query()->lockForUpdate()->findOrFail($user->getKey());
 
-        $code = (string) random_int(100000, 999999);
+            if ($this->otps->wasRecentlySent($email, $purpose, self::RESEND_SECONDS)) {
+                throw ValidationException::withMessages([
+                    'email' => 'Please wait 60 seconds before requesting another code.',
+                ]);
+            }
 
-        DB::transaction(function () use ($email, $purpose, $user, $code): void {
             $this->otps->invalidateActive($email, $purpose);
-
             $this->otps->create([
-                'user_id' => $user->getKey(),
+                'user_id' => $lockedUser->getKey(),
                 'email' => $email,
                 'purpose' => $purpose,
                 'code_hash' => hash_hmac('sha256', $code, (string) config('app.key')),
                 'attempts' => 0,
-                'expires_at' => now()->addMinutes(self::CODE_TTL_MINUTES),
+                'expires_at' => now()->addMinutes(self::TTL_MINUTES),
                 'last_sent_at' => now(),
             ]);
+            DB::afterCommit(fn () => $lockedUser->notify(new AuthOtpCodeNotification($code, $purpose)));
         });
-
-        $user->notify(new AuthOtpCodeNotification($code, $purpose));
     }
 
-    private function matches(?\App\Models\AuthOtpCode $otp, string $code): bool
+    private function validateOtpAndConsume(?AuthOtpCode $otp, string $code): bool
     {
-        if ($otp === null || ! $otp->isUsable() || ! preg_match('/^\d{6}$/', $code)) {
-            if ($otp !== null && $otp->isUsable()) {
-                $this->otps->incrementAttempts($otp);
-            }
-
+        if ($otp === null || ! $otp->isUsable()) {
             return false;
         }
-
-        if (! hash_equals($otp->code_hash, hash_hmac('sha256', $code, (string) config('app.key')))) {
+        if (! preg_match('/^\d{6}$/', $code)
+            || ! hash_equals($otp->code_hash, hash_hmac('sha256', $code, (string) config('app.key')))) {
             $this->otps->incrementAttempts($otp);
-
-            return false;
+            return false; // Transaction commits the attempt before caller throws.
         }
-
+        $this->otps->consume($otp);
         return true;
     }
 }

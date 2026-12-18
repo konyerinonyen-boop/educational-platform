@@ -11,8 +11,12 @@ class SubscriptionPlanSeeder extends Seeder
 {
     public function run(): void
     {
-        Permission::findOrCreate('manage subscriptions', 'web');
-        Role::findOrCreate('super_admin', 'web')->givePermissionTo('manage subscriptions');
+        $manageSubscriptions = Permission::query()->firstOrCreate([
+            'name' => 'manage subscriptions',
+            'guard_name' => 'web',
+        ]);
+        Role::findOrCreate('super_admin', 'web')->givePermissionTo($manageSubscriptions);
+        Role::findOrCreate('platform_admin', 'web')->givePermissionTo($manageSubscriptions);
 
         $plans = [
             [
@@ -146,9 +150,9 @@ class SubscriptionPlanSeeder extends Seeder
         foreach ($plans as $attributes) {
             $entitlements = $attributes['entitlements'];
             unset($attributes['entitlements']);
-            $plan = SubscriptionPlan::query()->updateOrCreate(['slug' => $attributes['slug']], $attributes + ['currency' => 'NGN']);
+            $plan = SubscriptionPlan::query()->firstOrCreate(['slug' => $attributes['slug']], $attributes + ['currency' => 'NGN']);
             foreach ($entitlements as $entitlement) {
-                $plan->entitlements()->updateOrCreate(['feature' => $entitlement['feature']], $entitlement);
+                $plan->entitlements()->firstOrCreate(['feature' => $entitlement['feature']], $entitlement);
             }
         }
     }

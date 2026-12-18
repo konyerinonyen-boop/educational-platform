@@ -9,6 +9,8 @@ use App\Http\Requests\Api\V1\SubscriptionPaymentRequest;
 use App\Http\Resources\Api\V1\SubscriptionInvoiceResource;
 use App\Http\Resources\Api\V1\SubscriptionPlanResource;
 use App\Http\Resources\Api\V1\SubscriptionResource;
+use App\Models\Subscription;
+use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPlan;
 use App\Models\Tutorial;
 use App\Repositories\Contracts\SubscriptionRepositoryInterface;
@@ -27,7 +29,7 @@ class SubscriptionController extends Controller
 
     public function plans(): JsonResponse
     {
-        $plans = SubscriptionPlan::query()->where('is_active', true)->with('entitlements')->orderBy('sort_order')->get();
+        $plans = SubscriptionPlan::query()->where('is_active', true)->where('is_custom', false)->with('entitlements')->orderBy('sort_order')->get();
 
         return $this->response('Subscription plans retrieved successfully.', ['plans' => SubscriptionPlanResource::collection($plans)->resolve()]);
     }
@@ -97,10 +99,7 @@ class SubscriptionController extends Controller
     public function verifyPayment(SubscriptionPaymentRequest $request, Tutorial $tutorial): JsonResponse
     {
         $this->authorizeOwner($tutorial);
-        $payment = $this->subscriptions->verifyPayment($request->user(), $request->validated('reference'));
-        if ($payment->tutorial_id !== $tutorial->billingBusiness()->getKey()) {
-            abort(403, 'You are not authorized to access this subscription.');
-        }
+        $payment = $this->subscriptions->verifyPayment($request->user(), $request->validated('reference'), $tutorial);
 
         return $this->response($payment->status === 'paid' ? 'Payment verified successfully.' : 'Payment was not successful.', ['payment' => ['reference' => $payment->reference, 'status' => $payment->status, 'verified_at' => $payment->verified_at?->toISOString()]], $payment->status === 'paid' ? 200 : 422);
     }
@@ -124,7 +123,7 @@ class SubscriptionController extends Controller
         return $this->response('Subscription renewal invoice created successfully.', $this->checkoutData($result), 201);
     }
 
-    /** @param array{subscription: \App\Models\Subscription, invoice: \App\Models\SubscriptionInvoice|null, checkout: array<string, mixed>|null} $result */
+    /** @param array{subscription: Subscription, invoice: SubscriptionInvoice|null, checkout: array<string, mixed>|null} $result */
     private function checkoutData(array $result): array
     {
         return [
@@ -138,7 +137,8 @@ class SubscriptionController extends Controller
     {
         $user = request()->user();
         $business = $tutorial->billingBusiness();
-        if ($business->owner_user_id !== $user->getKey() && ! $user->tutorialMemberships()->where('tutorial_id', $business->getKey())->where('status', 'active')->exists()) {
+        $isAdministrator = $user->hasAnyRole(['super_admin', 'platform_admin']) || $user->can('manage subscriptions');
+        if ($business->owner_user_id !== $user->getKey() && ! $isAdministrator) {
             abort(403, 'You are not authorized to access this business subscription.');
         }
     }

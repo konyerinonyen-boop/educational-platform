@@ -11,7 +11,7 @@ class PaymentProviderManager
 
     public function provider(?string $name = null): PaymentProvider
     {
-        $name = $name ?? config('services.subscriptions.default_provider', 'paystack');
+        $name = $name ?? config('subscriptions.default_provider', 'paystack');
         foreach ($this->providers as $provider) {
             if ($provider->name() === $name) {
                 return $provider;

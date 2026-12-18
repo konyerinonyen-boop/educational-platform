@@ -11,7 +11,7 @@ class RoleSeeder extends Seeder
     {
         foreach ([
             'student',
-            'teacher',
+            'profession',
             'tutorial_owner',
             'tutorial_staff',
             'platform_admin',

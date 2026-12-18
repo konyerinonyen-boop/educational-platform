@@ -24,7 +24,7 @@ class RegisterRequest extends FormRequest
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')],
             'phone' => ['sometimes', 'nullable', 'string', 'max:255', Rule::unique('users', 'phone')],
             'password' => ['required', 'string', 'confirmed', 'min:8', 'max:255'],
-            'account_type' => ['sometimes', 'string', Rule::in(['student', 'teacher', 'tutorial_owner'])],
+            'account_type' => ['sometimes', 'string', Rule::in(['student', 'profession', 'tutorial_owner'])],
             'tutorial_name' => ['required_if:account_type,tutorial_owner', 'nullable', 'string', 'max:180'],
             'date_of_birth' => ['sometimes', 'nullable', 'date'],
             'school_name' => ['sometimes', 'nullable', 'string', 'max:180'],
@@ -34,6 +34,16 @@ class RegisterRequest extends FormRequest
             'years_experience' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:80'],
             'subjects' => ['sometimes', 'nullable', 'array'],
             'subjects.*' => ['string', 'max:100'],
+            'headline' => ['sometimes', 'nullable', 'string', 'max:180'],
+            'primary_profession_id' => ['sometimes', 'nullable', 'integer', Rule::exists('professions', 'id')->where('is_active', true)],
+            'skills' => ['sometimes', 'nullable', 'array', 'max:30'],
+            'skills.*' => ['string', 'max:100'],
+            'employment_type' => ['sometimes', 'nullable', Rule::in(['full_time', 'part_time', 'contract', 'internship', 'temporary'])],
+            'preferred_location' => ['sometimes', 'nullable', 'string', 'max:180'],
+            'availability' => ['sometimes', Rule::in(['available', 'currently_employed', 'open_to_opportunities', 'not_available'])],
+            'is_job_seeking' => ['sometimes', 'boolean'],
+            'portfolio_url' => ['sometimes', 'nullable', 'url', 'max:255'],
+            'linkedin_url' => ['sometimes', 'nullable', 'url', 'max:255'],
         ];
     }
 

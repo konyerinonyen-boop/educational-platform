@@ -33,6 +33,7 @@ class UserResource extends JsonResource
             'onboarding_required' => $this->whenLoaded('roles', fn () => $this->roles->isEmpty()),
             'linked_providers' => $this->whenLoaded('socialAccounts', fn () => $this->socialAccounts->pluck('provider')->unique()->values()),
             'student_profile' => StudentProfileResource::make($this->whenLoaded('studentProfile')),
+            'profession_profile' => ProfessionProfileResource::make($this->whenLoaded('professionProfile')),
             'teacher_profile' => TeacherProfileResource::make($this->whenLoaded('teacherProfile')),
             'owned_tutorials' => $this->whenLoaded('ownedTutorials', fn () => $this->ownedTutorials->map(fn ($tutorial) => [
                 'id' => $tutorial->id,
@@ -46,6 +47,14 @@ class UserResource extends JsonResource
                 'role' => $membership->role,
                 'status' => $membership->status,
                 'joined_at' => $membership->joined_at?->toISOString(),
+            ])->values()),
+            'tutorial_employments' => $this->whenLoaded('tutorialEmployments', fn () => $this->tutorialEmployments->map(fn ($employment) => [
+                'tutorial_id' => $employment->tutorial_id,
+                'tutorial_name' => $employment->tutorial?->name,
+                'role' => $employment->role,
+                'status' => $employment->status,
+                'started_at' => $employment->started_at?->toISOString(),
+                'ended_at' => $employment->ended_at?->toISOString(),
             ])->values()),
         ];
     }
