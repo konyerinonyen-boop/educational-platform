@@ -8,10 +8,7 @@ import '../widgets/auth_page_scaffold.dart';
 import '../auth_gate.dart';
 
 class PasswordResetScreen extends StatefulWidget {
-  const PasswordResetScreen({
-    required this.email,
-    super.key,
-  });
+  const PasswordResetScreen({required this.email, super.key});
 
   final String email;
 

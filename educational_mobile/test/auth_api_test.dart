@@ -522,25 +522,22 @@ void main() {
     },
   );
 
-  test(
-    'resending verification posts the account email to the public code endpoint',
-    () async {
-      late http.Request request;
-      final AuthenticationRepository repository = _repository(
-        storage: _MemoryTokenStorage(),
-        handler: (receivedRequest) async {
-          request = receivedRequest;
-          return _jsonResponse(_successResponse(data: null), 202);
-        },
-      );
+  test('resending verification posts the account email to the public code endpoint', () async {
+    late http.Request request;
+    final AuthenticationRepository repository = _repository(
+      storage: _MemoryTokenStorage(),
+      handler: (receivedRequest) async {
+        request = receivedRequest;
+        return _jsonResponse(_successResponse(data: null), 202);
+      },
+    );
 
-      await repository.resendVerificationCode('ada@example.test');
+    await repository.resendVerificationCode('ada@example.test');
 
-      expect(request.method, 'POST');
-      expect(request.url.path, '/api/v1/auth/email/resend-code');
-      expect(jsonDecode(request.body), {'email': 'ada@example.test'});
-    },
-  );
+    expect(request.method, 'POST');
+    expect(request.url.path, '/api/v1/auth/email/resend-code');
+    expect(jsonDecode(request.body), {'email': 'ada@example.test'});
+  });
 }
 
 AuthenticationRepository _repository({

@@ -8,18 +8,13 @@ import '../services/auth_api_service.dart';
 abstract interface class AuthenticationRepository {
   Future<AuthUser> register(Map<String, dynamic> attributes);
 
-  Future<AuthUser> login({
-    required String email,
-    required String password,
-  });
+  Future<AuthUser> login({required String email, required String password});
 
   Future<AuthUser> loginWithGoogle(String idToken);
 
   Future<AuthUser> linkGoogle(String idToken);
 
-  Future<AuthUser> completeOnboarding(
-    Map<String, dynamic> attributes,
-  );
+  Future<AuthUser> completeOnboarding(Map<String, dynamic> attributes);
 
   Future<void> forgotPassword(String email);
 
@@ -30,10 +25,7 @@ abstract interface class AuthenticationRepository {
     required String passwordConfirmation,
   });
 
-  Future<void> verifyEmailCode({
-    required String email,
-    required String code,
-  });
+  Future<void> verifyEmailCode({required String email, required String code});
 
   Future<void> resendVerificationCode(String email);
 
@@ -46,12 +38,8 @@ abstract interface class AuthenticationRepository {
   Future<void> clearToken();
 }
 
-class ApiAuthenticationRepository
-    implements AuthenticationRepository {
-  const ApiAuthenticationRepository(
-    this._api,
-    this._tokenStorage,
-  );
+class ApiAuthenticationRepository implements AuthenticationRepository {
+  const ApiAuthenticationRepository(this._api, this._tokenStorage);
 
   final AuthApiService _api;
   final TokenStorage _tokenStorage;
@@ -77,8 +65,7 @@ class ApiAuthenticationRepository
 
   @override
   Future<AuthUser> loginWithGoogle(String idToken) async {
-    final AuthenticatedSession session =
-        await _api.loginWithGoogle(idToken);
+    final AuthenticatedSession session = await _api.loginWithGoogle(idToken);
 
     await _saveToken(session.token);
     return session.user;
@@ -88,22 +75,14 @@ class ApiAuthenticationRepository
   Future<AuthUser> linkGoogle(String idToken) async {
     final String token = await _requiredSavedToken();
 
-    return _api.linkGoogle(
-      idToken: idToken,
-      bearerToken: token,
-    );
+    return _api.linkGoogle(idToken: idToken, bearerToken: token);
   }
 
   @override
-  Future<AuthUser> completeOnboarding(
-    Map<String, dynamic> attributes,
-  ) async {
+  Future<AuthUser> completeOnboarding(Map<String, dynamic> attributes) async {
     final String token = await _requiredSavedToken();
 
-    return _api.completeOnboarding(
-      attributes: attributes,
-      bearerToken: token,
-    );
+    return _api.completeOnboarding(attributes: attributes, bearerToken: token);
   }
 
   @override
@@ -127,14 +106,8 @@ class ApiAuthenticationRepository
   }
 
   @override
-  Future<void> verifyEmailCode({
-    required String email,
-    required String code,
-  }) {
-    return _api.verifyEmailCode(
-      email: email,
-      code: code,
-    );
+  Future<void> verifyEmailCode({required String email, required String code}) {
+    return _api.verifyEmailCode(email: email, code: code);
   }
 
   @override
@@ -208,10 +181,7 @@ class ApiAuthenticationRepository
     try {
       await _tokenStorage.write(token);
     } on Exception catch (error) {
-      throw NetworkException(
-        NetworkFailureType.secureStorage,
-        cause: error,
-      );
+      throw NetworkException(NetworkFailureType.secureStorage, cause: error);
     }
   }
 }
