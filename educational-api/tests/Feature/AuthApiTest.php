@@ -3,9 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Notifications\AuthOtpCodeNotification;
 use App\Repositories\Contracts\UserRepositoryInterface;
 use Illuminate\Auth\Events\Verified;
-use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
@@ -52,7 +52,7 @@ class AuthApiTest extends TestCase
         $this->assertTrue(Hash::check('JambPlatform#2026', $user->password));
         $this->assertNull($user->email_verified_at);
         $this->assertDatabaseHas('student_profiles', ['user_id' => $user->id]);
-        Notification::assertSentTo($user, VerifyEmail::class);
+        Notification::assertSentTo($user, AuthOtpCodeNotification::class);
     }
 
     public function test_registration_assigns_the_student_role_by_default(): void
@@ -369,7 +369,7 @@ class AuthApiTest extends TestCase
             ->assertAccepted()
             ->assertJsonPath('success', true);
 
-        Notification::assertSentTo($user, VerifyEmail::class);
+        Notification::assertSentTo($user, AuthOtpCodeNotification::class);
     }
 
     /**

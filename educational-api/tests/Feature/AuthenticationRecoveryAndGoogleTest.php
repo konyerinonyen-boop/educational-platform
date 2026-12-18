@@ -197,7 +197,7 @@ class AuthenticationRecoveryAndGoogleTest extends TestCase
         $this->assertFalse(
             $user->hasAnyRole([
                 'student',
-                'teacher',
+                'profession',
                 'tutorial_owner',
                 'platform_admin',
             ])
@@ -366,22 +366,26 @@ class AuthenticationRecoveryAndGoogleTest extends TestCase
         ]);
     }
 
-    public function test_onboarding_completes_for_a_teacher(): void
+    public function test_onboarding_completes_for_a_profession_account(): void
     {
         $user = $this->actingAsGoogleUser();
 
         $this->postJson('/api/v1/auth/onboarding', [
-            'account_type' => 'teacher',
+            'account_type' => 'profession',
             'bio' => 'Physics teacher.',
             'qualification' => 'B.Sc Physics',
             'years_experience' => 5,
-            'subjects' => ['Physics'],
+            'skills' => ['Physics'],
         ])
             ->assertOk()
-            ->assertJsonPath('data.user.roles.0', 'teacher');
+            ->assertJsonPath('data.user.roles.0', 'profession');
 
-        $this->assertDatabaseHas('teacher_profiles', [
+        $this->assertDatabaseHas('profession_profiles', [
             'user_id' => $user->id,
+            'bio' => 'Physics teacher.',
+        ]);
+        $this->assertDatabaseHas('profession_qualifications', [
+            'profession_profile_id' => $user->professionProfile()->value('id'),
             'qualification' => 'B.Sc Physics',
         ]);
     }
@@ -430,7 +434,7 @@ class AuthenticationRecoveryAndGoogleTest extends TestCase
         $this->assertFalse(
             $user->fresh()->hasAnyRole([
                 'student',
-                'teacher',
+                'profession',
                 'tutorial_owner',
                 'platform_admin',
             ])
@@ -459,12 +463,12 @@ class AuthenticationRecoveryAndGoogleTest extends TestCase
         $user->assignRole('student');
 
         $this->postJson('/api/v1/auth/onboarding', [
-            'account_type' => 'teacher',
+            'account_type' => 'profession',
         ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('account_type');
 
-        $this->assertDatabaseCount('teacher_profiles', 0);
+        $this->assertDatabaseCount('profession_profiles', 0);
     }
 
     public function test_onboarding_does_not_create_duplicate_profiles(): void
@@ -704,7 +708,7 @@ class AuthenticationRecoveryAndGoogleTest extends TestCase
 
     public function test_onboarding_role_seeder_covers_all_account_types(): void
     {
-        foreach (['student', 'teacher', 'tutorial_owner'] as $role) {
+        foreach (['student', 'profession', 'tutorial_owner'] as $role) {
             $this->assertDatabaseHas('roles', [
                 'name' => $role,
                 'guard_name' => 'web',
@@ -716,7 +720,7 @@ class AuthenticationRecoveryAndGoogleTest extends TestCase
             Role::query()
                 ->whereIn('name', [
                     'student',
-                    'teacher',
+                    'profession',
                     'tutorial_owner',
                 ])
                 ->count()

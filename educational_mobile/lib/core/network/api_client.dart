@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -42,6 +43,105 @@ class ApiClient {
     return _send('PATCH', path, body: body, bearerToken: bearerToken);
   }
 
+  Future<Map<String, dynamic>> postMultipart(
+    String path, {
+    required Map<String, String> fields,
+    required String fileField,
+    required String fileName,
+    required Uint8List fileBytes,
+    String? bearerToken,
+    bool spoofPatch = false,
+  }) async {
+    final Uri uri = Uri.parse('$_baseUrl$path');
+    final http.MultipartRequest request = http.MultipartRequest('POST', uri)
+      ..headers.addAll({
+        'Accept': 'application/json',
+        if (bearerToken != null && bearerToken.isNotEmpty)
+          'Authorization': 'Bearer $bearerToken',
+      })
+      ..fields.addAll(fields)
+      ..files.add(
+        http.MultipartFile.fromBytes(fileField, fileBytes, filename: fileName),
+      );
+    if (spoofPatch) {
+      request.fields['_method'] = 'PATCH';
+    }
+
+    try {
+      final http.Response response = await _client
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(timeout);
+      return _decodeJsonResponse(response);
+    } on ApiException {
+      rethrow;
+    } on NetworkException {
+      rethrow;
+    } on TimeoutException catch (error) {
+      throw NetworkException(NetworkFailureType.timeout, cause: error);
+    } on http.ClientException catch (error) {
+      throw NetworkException(NetworkFailureType.connection, cause: error);
+    } on FormatException catch (error) {
+      throw NetworkException(NetworkFailureType.invalidResponse, cause: error);
+    } on Exception catch (error) {
+      throw NetworkException(NetworkFailureType.unknown, cause: error);
+    }
+  }
+
+  Future<ApiDownloadedFile> getFile(
+    String path, {
+    String? bearerToken,
+    required String fallbackFileName,
+  }) async {
+    final Uri uri = Uri.parse('$_baseUrl$path');
+    final http.Request request = http.Request('GET', uri)
+      ..headers.addAll({
+        'Accept': '*/*',
+        if (bearerToken != null && bearerToken.isNotEmpty)
+          'Authorization': 'Bearer $bearerToken',
+      });
+
+    try {
+      final http.Response response = await _client
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(timeout);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        Map<String, dynamic> payload = const {};
+        try {
+          payload = _decodePayload(response.body);
+        } on FormatException {
+          // Non-JSON errors still receive the standard status message.
+        }
+        throw _apiException(response.statusCode, payload);
+      }
+
+      final String? disposition = response.headers['content-disposition'];
+      final RegExpMatch? match = disposition == null
+          ? null
+          : RegExp(
+              r'filename="?([^";]+)"?',
+              caseSensitive: false,
+            ).firstMatch(disposition);
+      return ApiDownloadedFile(
+        bytes: response.bodyBytes,
+        fileName: match?.group(1) ?? fallbackFileName,
+        mimeType:
+            response.headers['content-type'] ?? 'application/octet-stream',
+      );
+    } on ApiException {
+      rethrow;
+    } on NetworkException {
+      rethrow;
+    } on TimeoutException catch (error) {
+      throw NetworkException(NetworkFailureType.timeout, cause: error);
+    } on http.ClientException catch (error) {
+      throw NetworkException(NetworkFailureType.connection, cause: error);
+    } on Exception catch (error) {
+      throw NetworkException(NetworkFailureType.unknown, cause: error);
+    }
+  }
+
   Future<Map<String, dynamic>> delete(String path, {String? bearerToken}) {
     return _send('DELETE', path, bearerToken: bearerToken);
   }
@@ -75,27 +175,7 @@ class ApiClient {
           .then(http.Response.fromStream)
           .timeout(timeout);
 
-      final Map<String, dynamic> payload;
-
-      try {
-        payload = _decodePayload(response.body);
-      } on FormatException {
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          throw _apiException(response.statusCode, const {});
-        }
-
-        throw const NetworkException(NetworkFailureType.invalidResponse);
-      }
-
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw _apiException(response.statusCode, payload);
-      }
-
-      if (payload['success'] == false) {
-        throw _apiException(response.statusCode, payload);
-      }
-
-      return payload;
+      return _decodeJsonResponse(response);
     } on ApiException {
       rethrow;
     } on NetworkException {
@@ -109,6 +189,25 @@ class ApiClient {
     } on Exception catch (error) {
       throw NetworkException(NetworkFailureType.unknown, cause: error);
     }
+  }
+
+  Map<String, dynamic> _decodeJsonResponse(http.Response response) {
+    final Map<String, dynamic> payload;
+    try {
+      payload = _decodePayload(response.body);
+    } on FormatException {
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw _apiException(response.statusCode, const {});
+      }
+      throw const NetworkException(NetworkFailureType.invalidResponse);
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw _apiException(response.statusCode, payload);
+    }
+    if (payload['success'] == false) {
+      throw _apiException(response.statusCode, payload);
+    }
+    return payload;
   }
 
   static Map<String, dynamic> _decodePayload(String responseBody) {
@@ -263,4 +362,16 @@ class ApiClient {
 
     return baseUrl.replaceFirst(RegExp(r'/+$'), '');
   }
+}
+
+class ApiDownloadedFile {
+  const ApiDownloadedFile({
+    required this.bytes,
+    required this.fileName,
+    required this.mimeType,
+  });
+
+  final Uint8List bytes;
+  final String fileName;
+  final String mimeType;
 }

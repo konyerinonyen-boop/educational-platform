@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:educational_mobile/design_system/design_system.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -204,82 +205,123 @@ class _ProfessionJobsScreenState extends State<ProfessionJobsScreen> {
     JobVacancy job,
   ) async {
     final TextEditingController coverLetter = TextEditingController();
+    PlatformFile? selectedCv;
     final bool? applied = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.lg,
-          MediaQuery.viewInsetsOf(sheetContext).bottom + AppSpacing.lg,
-        ),
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            Text(job.title, style: Theme.of(sheetContext).textTheme.titleLarge),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              '${job.tutorialName ?? 'Tutorial centre'} · ${job.location ?? 'Location not specified'}',
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(job.description),
-            if (job.responsibilities?.isNotEmpty ?? false) ...[
-              const SizedBox(height: AppSpacing.md),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.lg,
+            AppSpacing.lg,
+            MediaQuery.viewInsetsOf(sheetContext).bottom + AppSpacing.lg,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
               Text(
-                'Responsibilities',
-                style: Theme.of(sheetContext).textTheme.titleSmall,
+                job.title,
+                style: Theme.of(sheetContext).textTheme.titleLarge,
               ),
               const SizedBox(height: AppSpacing.xs),
-              Text(job.responsibilities!),
-            ],
-            if (job.qualifications.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.md),
               Text(
-                'Required qualifications',
-                style: Theme.of(sheetContext).textTheme.titleSmall,
+                '${job.tutorialName ?? 'Tutorial centre'} · ${job.location ?? 'Location not specified'}',
               ),
-              for (final qualification in job.qualifications)
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.check_circle_outline, size: 18),
-                  title: Text(qualification),
+              const SizedBox(height: AppSpacing.md),
+              Text(job.description),
+              if (job.responsibilities?.isNotEmpty ?? false) ...[
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  'Responsibilities',
+                  style: Theme.of(sheetContext).textTheme.titleSmall,
                 ),
-            ],
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: coverLetter,
-              minLines: 3,
-              maxLines: 6,
-              decoration: const InputDecoration(
-                labelText: 'Cover note (optional)',
-                hintText: 'Tell the centre why you are a good fit.',
-                alignLabelWithHint: true,
+                const SizedBox(height: AppSpacing.xs),
+                Text(job.responsibilities!),
+              ],
+              if (job.qualifications.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  'Required qualifications',
+                  style: Theme.of(sheetContext).textTheme.titleSmall,
+                ),
+                for (final qualification in job.qualifications)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.check_circle_outline, size: 18),
+                    title: Text(qualification),
+                  ),
+              ],
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: coverLetter,
+                minLines: 3,
+                maxLines: 6,
+                decoration: const InputDecoration(
+                  labelText: 'Cover note (optional)',
+                  hintText: 'Tell the centre why you are a good fit.',
+                  alignLabelWithHint: true,
+                ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            AppButton(
-              label: 'Submit application',
-              icon: Icons.send_outlined,
-              isLoading: controller.state.isSubmitting,
-              onPressed: controller.state.isSubmitting
-                  ? null
-                  : () async {
-                      final result = await controller.apply(
-                        job.id,
-                        coverLetter: coverLetter.text.trim().isEmpty
-                            ? null
-                            : coverLetter.text.trim(),
-                      );
-                      if (result != null && sheetContext.mounted) {
-                        Navigator.of(sheetContext).pop(true);
-                      }
-                    },
-              expand: true,
-            ),
-          ],
+              const SizedBox(height: AppSpacing.sm),
+              OutlinedButton.icon(
+                onPressed: controller.state.isSubmitting
+                    ? null
+                    : () async {
+                        final PlatformFile? file = await FilePicker.pickFile(
+                          type: FileType.custom,
+                          allowedExtensions: const ['pdf', 'doc', 'docx'],
+                        );
+                        if (file == null || !sheetContext.mounted) {
+                          return;
+                        }
+                        final int? size = await file.length();
+                        if (!sheetContext.mounted) {
+                          return;
+                        }
+                        if (size == null || size > 5 * 1024 * 1024) {
+                          ScaffoldMessenger.of(sheetContext).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Choose a CV file no larger than 5 MB.',
+                              ),
+                            ),
+                          );
+                          return;
+                        }
+                        setSheetState(() => selectedCv = file);
+                      },
+                icon: const Icon(Icons.attach_file),
+                label: Text(selectedCv?.name ?? 'Attach CV (optional)'),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppButton(
+                label: 'Submit application',
+                icon: Icons.send_outlined,
+                isLoading: controller.state.isSubmitting,
+                onPressed: controller.state.isSubmitting
+                    ? null
+                    : () async {
+                        final result = await controller.apply(
+                          job.id,
+                          coverLetter: coverLetter.text.trim().isEmpty
+                              ? null
+                              : coverLetter.text.trim(),
+                          cvFileName: selectedCv?.name,
+                          cvBytes: selectedCv == null
+                              ? null
+                              : await selectedCv!.readAsBytes(),
+                        );
+                        if (result != null && sheetContext.mounted) {
+                          Navigator.of(sheetContext).pop(true);
+                        }
+                      },
+                expand: true,
+              ),
+            ],
+          ),
         ),
       ),
     );

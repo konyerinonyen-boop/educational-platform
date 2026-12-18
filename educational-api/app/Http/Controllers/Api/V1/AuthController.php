@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Services\Authentication\AuthenticationService;
 use App\Services\Authentication\EmailOtpService;
 use App\Services\Authentication\GoogleAuthenticationService;
+use Illuminate\Auth\Events\Verified;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -188,6 +189,44 @@ class AuthController extends Controller
             null,
             202,
         );
+    }
+
+    public function sendVerificationNotification(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user instanceof User) {
+            abort(401);
+        }
+
+        if (! $user->hasVerifiedEmail()) {
+            $this->emailOtp->resendVerificationCode($user);
+        }
+
+        return $this->jsonResponse(
+            true,
+            'If the account requires email verification, a new code has been sent.',
+            null,
+            202,
+        );
+    }
+
+    public function verifyEmailResult(Request $request, int $id, string $hash): JsonResponse
+    {
+        $user = User::query()->findOrFail($id);
+        if (! hash_equals(sha1($user->getEmailForVerification()), $hash)) {
+            abort(403);
+        }
+
+        $message = 'Email is already verified. Continue to sign in.';
+        if (! $user->hasVerifiedEmail()) {
+            $user->markEmailAsVerified();
+            event(new Verified($user));
+            $message = 'Email verified successfully. Continue to sign in.';
+        }
+
+        return $this->jsonResponse(true, $message, [
+            'email_verified' => true,
+        ]);
     }
 
     public function logout(Request $request): JsonResponse

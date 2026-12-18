@@ -3,6 +3,7 @@
 namespace App\Services\Authentication;
 
 use App\Models\AuthOtpCode;
+use App\Models\PasswordResetGrant;
 use App\Models\User;
 use App\Notifications\AuthOtpCodeNotification;
 use App\Repositories\Contracts\AuthOtpRepositoryInterface;
@@ -20,6 +21,7 @@ class EmailOtpService
     private const PASSWORD_RESET = 'password_reset';
 
     private const CODE_TTL_MINUTES = 10;
+    private const RESET_GRANT_TTL_MINUTES = 10;
     private const RESEND_COOLDOWN_SECONDS = 60;
     private const MAX_ATTEMPTS = 5;
 
@@ -82,10 +84,9 @@ class EmailOtpService
     public function requestPasswordResetCode(string $email): void
     {
         $email = mb_strtolower(trim($email));
-
         $user = $this->users->findByEmail($email);
 
-        // Do not reveal whether an account exists.
+        // Keep the public response identical for unknown accounts.
         if (
             $user === null ||
             ! is_string($user->password) ||
@@ -97,16 +98,16 @@ class EmailOtpService
         $this->issueCode($user, self::PASSWORD_RESET);
     }
 
-    public function resetPassword(
+    /**
+     * Verify the password-reset OTP and issue a short-lived grant.
+     *
+     * The plain token is returned only once. Only its SHA-256 hash is stored.
+     */
+    public function verifyPasswordResetCode(
         string $email,
-        string $code,
-        string $password
-    ): void {
-        DB::transaction(function () use (
-            $email,
-            $code,
-            $password
-        ): void {
+        string $code
+    ): string {
+        return DB::transaction(function () use ($email, $code): string {
             $email = mb_strtolower(trim($email));
 
             $otp = $this->otps->lockLatestForEmail(
@@ -131,13 +132,83 @@ class EmailOtpService
 
             $this->otps->consume($otp);
 
+            // Invalidate any previous unused reset grants.
+            PasswordResetGrant::query()
+                ->where('user_id', $user->getKey())
+                ->whereNull('consumed_at')
+                ->update(['consumed_at' => now()]);
+
+            $plainToken = Str::random(64);
+
+            PasswordResetGrant::query()->create([
+                'user_id' => $user->getKey(),
+                'email' => $email,
+                'token_hash' => hash('sha256', $plainToken),
+                'expires_at' => now()->addMinutes(
+                    self::RESET_GRANT_TTL_MINUTES
+                ),
+            ]);
+
+            return $plainToken;
+        });
+    }
+
+    /**
+     * Complete password recovery using the one-time reset grant.
+     */
+    public function resetPasswordWithGrant(
+        string $email,
+        string $resetToken,
+        string $password
+    ): void {
+        DB::transaction(function () use (
+            $email,
+            $resetToken,
+            $password
+        ): void {
+            $email = mb_strtolower(trim($email));
+
+            $grant = PasswordResetGrant::query()
+                ->where('email', $email)
+                ->where('token_hash', hash('sha256', $resetToken))
+                ->whereNull('consumed_at')
+                ->lockForUpdate()
+                ->first();
+
+            if ($grant === null || ! $grant->isUsable()) {
+                throw ValidationException::withMessages([
+                    'reset_token' => 'Your password-reset authorization is invalid or has expired. Please verify your email again.',
+                ]);
+            }
+
+            $user = User::query()
+                ->lockForUpdate()
+                ->find($grant->user_id);
+
+            if ($user === null) {
+                throw ValidationException::withMessages([
+                    'reset_token' => 'Your password-reset authorization is invalid or has expired. Please verify your email again.',
+                ]);
+            }
+
+            // Consume before changing the password, within the same transaction.
+            $grant->forceFill([
+                'consumed_at' => now(),
+            ])->save();
+
             $user->forceFill([
                 'password' => Hash::make($password),
                 'remember_token' => Str::random(60),
             ])->save();
 
-            // Invalidate every existing device session.
+            // Revoke every existing device session.
             $user->tokens()->delete();
+
+            // Invalidate any other outstanding grants for this account.
+            PasswordResetGrant::query()
+                ->where('user_id', $user->getKey())
+                ->whereNull('consumed_at')
+                ->update(['consumed_at' => now()]);
 
             event(new PasswordReset($user));
         });
@@ -147,14 +218,13 @@ class EmailOtpService
     {
         $email = mb_strtolower(trim($user->email));
 
+        // Silently enforce cooldown. Do not expose account existence.
         if ($this->otps->wasRecentlySent(
             $email,
             $purpose,
             self::RESEND_COOLDOWN_SECONDS
         )) {
-            throw ValidationException::withMessages([
-                'email' => 'Please wait 60 seconds before requesting another code.',
-            ]);
+            return;
         }
 
         $code = (string) random_int(100000, 999999);
@@ -184,7 +254,6 @@ class EmailOtpService
             ]);
         });
 
-        // Notification is dispatched after the database transaction commits.
         DB::afterCommit(function () use ($user, $code, $purpose): void {
             $user->notify(
                 new AuthOtpCodeNotification($code, $purpose)

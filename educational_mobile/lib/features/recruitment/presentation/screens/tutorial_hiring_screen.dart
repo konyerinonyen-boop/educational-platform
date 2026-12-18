@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:educational_mobile/design_system/design_system.dart';
 import 'package:educational_mobile/features/auth/data/models/auth_user.dart';
 import 'package:educational_mobile/features/auth/state/auth_scope.dart';
@@ -320,6 +321,20 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
                 const SizedBox(height: AppSpacing.sm),
                 Text('Interview: ${interviewAt.toLocal()}'),
               ],
+              if (application.cvDownloadUrl != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                OutlinedButton.icon(
+                  onPressed: state.isSubmitting
+                      ? null
+                      : () => _downloadApplicantCv(
+                          context,
+                          controller,
+                          application.id,
+                        ),
+                  icon: const Icon(Icons.download_outlined),
+                  label: const Text('Download applicant CV'),
+                ),
+              ],
               if (application.status != 'hired' &&
                   application.status != 'rejected' &&
                   application.status != 'withdrawn') ...[
@@ -351,6 +366,35 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
         );
       },
     );
+  }
+
+  Future<void> _downloadApplicantCv(
+    BuildContext context,
+    RecruitmentController controller,
+    int applicationId,
+  ) async {
+    final file = await controller.downloadApplicationCv(applicationId);
+    if (file == null || !context.mounted) {
+      final String? message = controller.state.errorMessage;
+      if (context.mounted && message != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+      }
+      return;
+    }
+    try {
+      await FilePicker.saveFile(
+        fileName: file.fileName,
+        bytes: file.bytes,
+        mimeType: file.mimeType,
+      );
+    } on Object {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('The applicant CV could not be saved.')),
+        );
+      }
+    }
   }
 
   Future<void> _editVacancy(
@@ -626,19 +670,19 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
             ),
           ) ??
           false;
-      if (!confirmed) {
+      if (!confirmed || !mounted || !context.mounted) {
         return;
       }
     }
     if (action == 'offer') {
       final int? salary = await _askForSalary(context);
-      if (salary == null) {
+      if (salary == null || !mounted || !context.mounted) {
         return;
       }
       attributes['offer_salary'] = salary;
     } else if (action == 'interview') {
       final DateTime? scheduledAt = await _askForInterviewTime(context);
-      if (scheduledAt == null) {
+      if (scheduledAt == null || !mounted || !context.mounted) {
         return;
       }
       attributes['scheduled_at'] = scheduledAt.toUtc().toIso8601String();

@@ -37,6 +37,14 @@ void main() {
           'joined_at': '2026-12-08T10:00:00Z',
         },
       ],
+      'tutorial_employments': [
+        {
+          'tutorial_id': 9,
+          'tutorial_name': 'Northstar Tutorials',
+          'role': 'Mathematics teacher',
+          'status': 'active',
+        },
+      ],
     });
 
     expect(user.roles, ['student', 'profession']);
@@ -44,6 +52,8 @@ void main() {
     expect(user.linkedProviders, ['google']);
     expect(user.ownedTutorials.single.name, 'JAMB Tutorials');
     expect(user.tutorialMemberships.single.tutorialName, 'Physics Club');
+    expect(user.tutorialEmployments.single.tutorialName, 'Northstar Tutorials');
+    expect(user.tutorialEmployments.single.role, 'Mathematics teacher');
   });
 
   test(

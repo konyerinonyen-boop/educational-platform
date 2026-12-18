@@ -638,4 +638,59 @@ class _DelegatingTutorialInvitationRepository
 
     return repository.accept(token);
   }
+
+  Future<String?> verifyPasswordResetCode({
+    required String email,
+    required String code,
+  }) async {
+    _beginRequest();
+
+    try {
+      final String resetToken = await _repository.verifyPasswordResetCode(
+        email: email,
+        code: code,
+      );
+
+      _setState(
+        _state.copyWith(isLoading: false, clearError: true, clearNotice: true),
+      );
+
+      return resetToken;
+    } catch (error) {
+      _handleError(error);
+      return null;
+    }
+  }
+
+  Future<bool> completePasswordReset({
+    required String email,
+    required String resetToken,
+    required String password,
+    required String passwordConfirmation,
+  }) async {
+    _beginRequest();
+
+    try {
+      await _repository.resetPassword(
+        email: email,
+        resetToken: resetToken,
+        password: password,
+        passwordConfirmation: passwordConfirmation,
+      );
+
+      _setState(
+        _state.copyWith(
+          isLoading: false,
+          clearError: true,
+          noticeMessage: 'Your password has been updated successfully.',
+          noticeType: AuthNoticeType.success,
+        ),
+      );
+
+      return true;
+    } catch (error) {
+      _handleError(error);
+      return false;
+    }
+  }
 }

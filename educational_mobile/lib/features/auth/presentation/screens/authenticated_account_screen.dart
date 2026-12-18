@@ -1,4 +1,5 @@
 import 'package:educational_mobile/design_system/design_system.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models/auth_user.dart';
@@ -8,6 +9,8 @@ import '../../state/auth_state.dart';
 import '../widgets/google_identity_button.dart';
 import '../../../tutorial_centres/presentation/screens/tutorial_centres_screen.dart';
 import '../../../tutorial_centres/presentation/screens/tutorial_owner_centres_screen.dart';
+import '../../../recruitment/state/recruitment_controller.dart';
+import '../../../recruitment/state/recruitment_scope.dart';
 
 class AuthenticatedAccountScreen extends StatelessWidget {
   const AuthenticatedAccountScreen({required this.user, super.key});
@@ -130,19 +133,23 @@ class AuthenticatedAccountScreen extends StatelessWidget {
                 ],
               ),
             ),
-            if (user.professionProfile != null) ...[
+            if (user.professionProfile != null ||
+                user.roles.contains('profession')) ...[
               const SizedBox(height: AppSpacing.lg),
               AppCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Teaching profile', style: theme.textTheme.titleLarge),
-                    if (user.professionProfile!.headline case final value?)
+                    Text(
+                      'Professional profile',
+                      style: theme.textTheme.titleLarge,
+                    ),
+                    if (user.professionProfile?.headline case final value?)
                       Padding(
                         padding: const EdgeInsets.only(top: AppSpacing.sm),
                         child: Text(value, style: theme.textTheme.bodyMedium),
                       ),
-                    if (user.professionProfile!.skills.isNotEmpty)
+                    if (user.professionProfile?.skills.isNotEmpty ?? false)
                       Padding(
                         padding: const EdgeInsets.only(top: AppSpacing.sm),
                         child: Text(
@@ -150,6 +157,33 @@ class AuthenticatedAccountScreen extends StatelessWidget {
                           style: theme.textTheme.bodyMedium,
                         ),
                       ),
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      user.professionProfile?.hasCv == true
+                          ? 'A CV is attached to your professional profile.'
+                          : 'Attach a PDF, DOC or DOCX CV (maximum 5 MB).',
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: state.isLoading
+                              ? null
+                              : () => _pickAndUploadCv(context, auth),
+                          icon: const Icon(Icons.upload_file_outlined),
+                          label: const Text('Upload CV'),
+                        ),
+                        if (user.professionProfile?.hasCv == true)
+                          OutlinedButton.icon(
+                            onPressed: () => _downloadMyCv(context),
+                            icon: const Icon(Icons.download_outlined),
+                            label: const Text('Download CV'),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -277,6 +311,71 @@ class AuthenticatedAccountScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _pickAndUploadCv(
+    BuildContext context,
+    AuthController auth,
+  ) async {
+    final RecruitmentController? recruitment = RecruitmentScope.maybeOf(
+      context,
+    );
+    if (recruitment == null) {
+      auth.showError('CV services are currently unavailable.');
+      return;
+    }
+    final PlatformFile? file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: const ['pdf', 'doc', 'docx'],
+    );
+    if (file == null) {
+      return;
+    }
+    final int? size = await file.length();
+    if (size == null || size > 5 * 1024 * 1024) {
+      auth.showError('Choose a CV file no larger than 5 MB.');
+      return;
+    }
+    final bool uploaded = await recruitment.uploadProfessionCv(
+      file.name,
+      await file.readAsBytes(),
+    );
+    if (uploaded) {
+      await auth.refreshUser();
+      auth.showNotice('Your CV has been uploaded.');
+    } else if (recruitment.state.errorMessage case final message?) {
+      auth.showError(message);
+    }
+  }
+
+  Future<void> _downloadMyCv(BuildContext context) async {
+    final RecruitmentController? recruitment = RecruitmentScope.maybeOf(
+      context,
+    );
+    if (recruitment == null) {
+      AuthScope.of(context).showError('CV services are currently unavailable.');
+      return;
+    }
+    final file = await recruitment.downloadProfessionCv();
+    if (file == null || !context.mounted) {
+      final String? message = recruitment.state.errorMessage;
+      if (context.mounted && message != null) {
+        AuthScope.of(context).showError(message);
+      }
+      return;
+    }
+    try {
+      await FilePicker.saveFile(
+        fileName: file.fileName,
+        bytes: file.bytes,
+        mimeType: file.mimeType,
+      );
+    } on Object {
+      if (context.mounted) {
+        AuthScope.of(context)
+            .showError('The CV could not be saved to this device.');
+      }
+    }
   }
 
   static String _roleLabel(String role) {

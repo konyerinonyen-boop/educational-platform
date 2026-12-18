@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../../core/network/api_client.dart';
 import '../../../tutorial_centres/data/models/paginated_result.dart';
 import '../models/job_application.dart';
@@ -7,6 +9,30 @@ class RecruitmentApiService {
   const RecruitmentApiService(this._client);
 
   final ApiClient _client;
+
+  Future<Map<String, dynamic>> updateProfessionProfileWithCv({
+    required String bearerToken,
+    required String fileName,
+    required Uint8List fileBytes,
+  }) {
+    return _client.postMultipart(
+      '/api/v1/me/profession-profile',
+      bearerToken: bearerToken,
+      fields: const {},
+      fileField: 'cv',
+      fileName: fileName,
+      fileBytes: fileBytes,
+      spoofPatch: true,
+    );
+  }
+
+  Future<ApiDownloadedFile> professionCv({required String bearerToken}) {
+    return _client.getFile(
+      '/api/v1/me/profession-profile/cv',
+      bearerToken: bearerToken,
+      fallbackFileName: 'profession-cv',
+    );
+  }
 
   Future<PaginatedResult<JobVacancy>> browseJobs({
     required String bearerToken,
@@ -103,15 +129,43 @@ class RecruitmentApiService {
     required String bearerToken,
     required int jobId,
     String? coverLetter,
+    String? cvFileName,
+    Uint8List? cvBytes,
   }) async {
-    final Map<String, dynamic> data = _data(
-      await _client.post(
+    final Map<String, dynamic> response;
+    if (cvFileName != null && cvBytes != null) {
+      final Map<String, String> fields = {};
+      if (coverLetter != null) {
+        fields['cover_letter'] = coverLetter;
+      }
+      response = await _client.postMultipart(
+        '/api/v1/jobs/$jobId/applications',
+        bearerToken: bearerToken,
+        fields: fields,
+        fileField: 'cv',
+        fileName: cvFileName,
+        fileBytes: cvBytes,
+      );
+    } else {
+      response = await _client.post(
         '/api/v1/jobs/$jobId/applications',
         bearerToken: bearerToken,
         body: {'cover_letter': coverLetter},
-      ),
-    );
+      );
+    }
+    final Map<String, dynamic> data = _data(response);
     return JobApplication.fromJson(_map(data['application']));
+  }
+
+  Future<ApiDownloadedFile> applicationCv({
+    required String bearerToken,
+    required int applicationId,
+  }) {
+    return _client.getFile(
+      '/api/v1/job-applications/$applicationId/cv',
+      bearerToken: bearerToken,
+      fallbackFileName: 'application-$applicationId-cv',
+    );
   }
 
   Future<JobApplication> withdraw({

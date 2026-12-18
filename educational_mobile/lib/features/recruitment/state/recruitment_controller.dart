@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../data/models/job_application.dart';
 import '../data/models/job_vacancy.dart';
@@ -14,6 +15,8 @@ class RecruitmentController extends ChangeNotifier {
   RecruitmentState _state = const RecruitmentState();
   RecruitmentState get state => _state;
   bool _isDisposed = false;
+  int _centreJobsRequestId = 0;
+  int _applicantsRequestId = 0;
 
   Future<void> loadJobs({String? search, bool loadMore = false}) async {
     if (_state.isLoadingJobs ||
@@ -74,9 +77,7 @@ class RecruitmentController extends ChangeNotifier {
   }
 
   Future<void> loadCentreJobs(int tutorialId) async {
-    if (_state.isLoadingCentreJobs) {
-      return;
-    }
+    final int requestId = ++_centreJobsRequestId;
     _update(
       _state.copyWith(
         centreJobs: const [],
@@ -87,6 +88,9 @@ class RecruitmentController extends ChangeNotifier {
     );
     try {
       final result = await _repository.centreJobs(tutorialId);
+      if (requestId != _centreJobsRequestId) {
+        return;
+      }
       _update(
         _state.copyWith(
           centreJobs: result.items,
@@ -95,15 +99,16 @@ class RecruitmentController extends ChangeNotifier {
         ),
       );
     } on Object catch (error) {
+      if (requestId != _centreJobsRequestId) {
+        return;
+      }
       await _handleFailure(error);
       _update(_state.copyWith(isLoadingCentreJobs: false));
     }
   }
 
   Future<void> loadApplicants(int tutorialId, int jobId) async {
-    if (_state.isLoadingApplicants) {
-      return;
-    }
+    final int requestId = ++_applicantsRequestId;
     _update(
       _state.copyWith(
         applicants: const [],
@@ -113,6 +118,9 @@ class RecruitmentController extends ChangeNotifier {
     );
     try {
       final result = await _repository.applicants(tutorialId, jobId);
+      if (requestId != _applicantsRequestId) {
+        return;
+      }
       _update(
         _state.copyWith(
           applicants: result.items,
@@ -121,12 +129,20 @@ class RecruitmentController extends ChangeNotifier {
         ),
       );
     } on Object catch (error) {
+      if (requestId != _applicantsRequestId) {
+        return;
+      }
       await _handleFailure(error);
       _update(_state.copyWith(isLoadingApplicants: false));
     }
   }
 
-  Future<JobApplication?> apply(int jobId, {String? coverLetter}) async {
+  Future<JobApplication?> apply(
+    int jobId, {
+    String? coverLetter,
+    String? cvFileName,
+    Uint8List? cvBytes,
+  }) async {
     if (_state.isSubmitting) {
       return null;
     }
@@ -135,6 +151,8 @@ class RecruitmentController extends ChangeNotifier {
       final application = await _repository.apply(
         jobId,
         coverLetter: coverLetter,
+        cvFileName: cvFileName,
+        cvBytes: cvBytes,
       );
       _update(
         _state.copyWith(
@@ -147,6 +165,40 @@ class RecruitmentController extends ChangeNotifier {
     } on Object catch (error) {
       await _handleFailure(error);
       _update(_state.copyWith(isSubmitting: false));
+      return null;
+    }
+  }
+
+  Future<bool> uploadProfessionCv(String fileName, Uint8List fileBytes) async {
+    if (_state.isSubmitting) {
+      return false;
+    }
+    _update(_state.copyWith(isSubmitting: true, clearError: true));
+    try {
+      await _repository.uploadProfessionCv(fileName, fileBytes);
+      _update(_state.copyWith(isSubmitting: false, clearError: true));
+      return true;
+    } on Object catch (error) {
+      await _handleFailure(error);
+      _update(_state.copyWith(isSubmitting: false));
+      return false;
+    }
+  }
+
+  Future<ApiDownloadedFile?> downloadProfessionCv() async {
+    try {
+      return await _repository.downloadProfessionCv();
+    } on Object catch (error) {
+      await _handleFailure(error);
+      return null;
+    }
+  }
+
+  Future<ApiDownloadedFile?> downloadApplicationCv(int applicationId) async {
+    try {
+      return await _repository.downloadApplicationCv(applicationId);
+    } on Object catch (error) {
+      await _handleFailure(error);
       return null;
     }
   }

@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import '../../../../core/network/api_exception.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/storage/token_storage.dart';
 import '../../../tutorial_centres/data/models/paginated_result.dart';
 import '../models/job_application.dart';
@@ -11,7 +14,18 @@ abstract interface class RecruitmentRepository {
     String? search,
   });
 
-  Future<JobApplication> apply(int jobId, {String? coverLetter});
+  Future<JobApplication> apply(
+    int jobId, {
+    String? coverLetter,
+    String? cvFileName,
+    Uint8List? cvBytes,
+  });
+
+  Future<void> uploadProfessionCv(String fileName, Uint8List fileBytes);
+
+  Future<ApiDownloadedFile> downloadProfessionCv();
+
+  Future<ApiDownloadedFile> downloadApplicationCv(int applicationId);
 
   Future<PaginatedResult<JobApplication>> myApplications({int page = 1});
 
@@ -62,11 +76,40 @@ class ApiRecruitmentRepository implements RecruitmentRepository {
   }
 
   @override
-  Future<JobApplication> apply(int jobId, {String? coverLetter}) async {
+  Future<JobApplication> apply(
+    int jobId, {
+    String? coverLetter,
+    String? cvFileName,
+    Uint8List? cvBytes,
+  }) async {
     return _api.apply(
       bearerToken: await _requiredToken(),
       jobId: jobId,
       coverLetter: coverLetter,
+      cvFileName: cvFileName,
+      cvBytes: cvBytes,
+    );
+  }
+
+  @override
+  Future<void> uploadProfessionCv(String fileName, Uint8List fileBytes) async {
+    await _api.updateProfessionProfileWithCv(
+      bearerToken: await _requiredToken(),
+      fileName: fileName,
+      fileBytes: fileBytes,
+    );
+  }
+
+  @override
+  Future<ApiDownloadedFile> downloadProfessionCv() async {
+    return _api.professionCv(bearerToken: await _requiredToken());
+  }
+
+  @override
+  Future<ApiDownloadedFile> downloadApplicationCv(int applicationId) async {
+    return _api.applicationCv(
+      bearerToken: await _requiredToken(),
+      applicationId: applicationId,
     );
   }
 

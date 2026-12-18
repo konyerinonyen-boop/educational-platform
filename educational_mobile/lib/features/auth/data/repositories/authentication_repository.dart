@@ -18,9 +18,14 @@ abstract interface class AuthenticationRepository {
 
   Future<void> forgotPassword(String email);
 
-  Future<void> resetPassword({
+  Future<String> verifyPasswordResetCode({
     required String email,
     required String code,
+  });
+
+  Future<void> resetPassword({
+    required String email,
+    required String resetToken,
     required String password,
     required String passwordConfirmation,
   });
@@ -66,23 +71,24 @@ class ApiAuthenticationRepository implements AuthenticationRepository {
   @override
   Future<AuthUser> loginWithGoogle(String idToken) async {
     final AuthenticatedSession session = await _api.loginWithGoogle(idToken);
-
     await _saveToken(session.token);
     return session.user;
   }
 
   @override
   Future<AuthUser> linkGoogle(String idToken) async {
-    final String token = await _requiredSavedToken();
-
-    return _api.linkGoogle(idToken: idToken, bearerToken: token);
+    return _api.linkGoogle(
+      idToken: idToken,
+      bearerToken: await _requiredSavedToken(),
+    );
   }
 
   @override
   Future<AuthUser> completeOnboarding(Map<String, dynamic> attributes) async {
-    final String token = await _requiredSavedToken();
-
-    return _api.completeOnboarding(attributes: attributes, bearerToken: token);
+    return _api.completeOnboarding(
+      attributes: attributes,
+      bearerToken: await _requiredSavedToken(),
+    );
   }
 
   @override
@@ -91,15 +97,23 @@ class ApiAuthenticationRepository implements AuthenticationRepository {
   }
 
   @override
-  Future<void> resetPassword({
+  Future<String> verifyPasswordResetCode({
     required String email,
     required String code,
+  }) {
+    return _api.verifyPasswordResetCode(email: email, code: code);
+  }
+
+  @override
+  Future<void> resetPassword({
+    required String email,
+    required String resetToken,
     required String password,
     required String passwordConfirmation,
   }) {
     return _api.resetPassword(
       email: email,
-      code: code,
+      resetToken: resetToken,
       password: password,
       passwordConfirmation: passwordConfirmation,
     );
@@ -134,9 +148,7 @@ class ApiAuthenticationRepository implements AuthenticationRepository {
   Future<void> logout() async {
     final String? token = await _tokenStorage.read();
 
-    if (token == null || token.isEmpty) {
-      return;
-    }
+    if (token == null || token.isEmpty) return;
 
     try {
       await _api.logout(token);
@@ -147,16 +159,7 @@ class ApiAuthenticationRepository implements AuthenticationRepository {
 
   @override
   Future<AuthUser> refreshUser() async {
-    final String? token = await _tokenStorage.read();
-
-    if (token == null || token.isEmpty) {
-      throw const ApiException(
-        statusCode: 401,
-        message: 'Your session has expired. Please sign in again.',
-      );
-    }
-
-    return _api.authenticatedUser(token);
+    return _api.authenticatedUser(await _requiredSavedToken());
   }
 
   @override

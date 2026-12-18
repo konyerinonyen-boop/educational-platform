@@ -5,7 +5,7 @@ import '../../state/auth_controller.dart';
 import '../../state/auth_scope.dart';
 import '../../state/auth_state.dart';
 import '../widgets/auth_page_scaffold.dart';
-import 'password_reset_screen.dart';
+import 'password_reset_otp_screen.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -38,19 +38,22 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         child: Form(
           key: _formKey,
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                Icons.lock_reset_outlined,
-                size: 40,
+                Icons.lock_reset_rounded,
+                size: 44,
                 color: theme.colorScheme.primary,
               ),
               const SizedBox(height: AppSpacing.md),
-              Text('Password help', style: theme.textTheme.titleLarge),
+              Text(
+                'Forgot your password?',
+                style: theme.textTheme.headlineSmall,
+              ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                'Enter your account email. If it is registered, we will send a six-digit reset code.',
+                'Enter the email address associated with your AXORA account. We will send you a six-digit verification code.',
                 style: theme.textTheme.bodyMedium,
               ),
               const SizedBox(height: AppSpacing.lg),
@@ -64,19 +67,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 validator: _validateEmail,
                 onFieldSubmitted: (_) => _submit(auth),
               ),
-              if (state.fieldErrors['email']?.firstOrNull case final error?)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.xs),
-                  child: Text(
-                    error,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
-                  ),
-                ),
               const SizedBox(height: AppSpacing.lg),
               AppButton(
-                label: 'Send reset code',
+                label: 'Send verification code',
                 expand: true,
                 isLoading: state.isLoading,
                 onPressed: state.isLoading ? null : () => _submit(auth),
@@ -110,16 +103,16 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Future<void> _submit(AuthController auth) async {
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
+    if (!_formKey.currentState!.validate()) return;
 
     final String email = _email.text.trim();
+
     final bool requested = await auth.requestPasswordReset(email);
+
     if (requested && mounted) {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => PasswordResetScreen(email: email),
+          builder: (_) => PasswordResetOtpScreen(email: email),
         ),
       );
     }

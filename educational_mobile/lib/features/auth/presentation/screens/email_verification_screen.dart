@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:educational_mobile/design_system/design_system.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +7,7 @@ import '../../state/auth_controller.dart';
 import '../../state/auth_scope.dart';
 import '../../state/auth_state.dart';
 import '../widgets/auth_page_scaffold.dart';
+import '../widgets/otp_code_field.dart';
 import 'login_screen.dart';
 
 class EmailVerificationScreen extends StatefulWidget {
@@ -19,10 +22,48 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _code = TextEditingController();
 
+  Timer? _countdownTimer;
+  int _remainingSeconds = 60;
+
+  @override
+  void initState() {
+    super.initState();
+    _startCountdown();
+  }
+
   @override
   void dispose() {
+    _countdownTimer?.cancel();
     _code.dispose();
     super.dispose();
+  }
+
+  void _startCountdown() {
+    _countdownTimer?.cancel();
+
+    setState(() {
+      _remainingSeconds = 60;
+    });
+
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (Timer timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+
+      if (_remainingSeconds <= 1) {
+        timer.cancel();
+        setState(() => _remainingSeconds = 0);
+        return;
+      }
+
+      setState(() => _remainingSeconds--);
+    });
+  }
+
+  String get _countdownLabel {
+    final String seconds = _remainingSeconds.toString().padLeft(2, '0');
+    return '00:$seconds';
   }
 
   @override
@@ -60,24 +101,21 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
               Text(
                 isVerified
                     ? 'Your email address has been verified.'
-                    : 'We sent a six-digit verification code to $email. Enter it below to verify your account.',
+                    : 'We sent a six-digit verification code to $email. Enter the code below.',
                 style: theme.textTheme.bodyLarge,
               ),
               if (!isVerified) ...[
                 const SizedBox(height: AppSpacing.lg),
-                AppTextField(
-                  label: 'Six-digit verification code',
-                  controller: _code,
-                  keyboardType: TextInputType.number,
-                  enabled: !state.isLoading,
-                  validator: (value) {
-                    if (value == null ||
-                        !RegExp(r'^\d{6}$').hasMatch(value.trim())) {
-                      return 'Enter the six-digit code from your email.';
-                    }
-                    return null;
-                  },
+                OtpCodeField(controller: _code, enabled: !state.isLoading),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  'Enter all six digits. You can also paste the code.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
+                if (state.fieldErrors['code']?.firstOrNull case final error?)
+                  _fieldError(context, error),
                 const SizedBox(height: AppSpacing.lg),
                 AppButton(
                   label: 'Verify email',
@@ -87,12 +125,21 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                       ? null
                       : () => _verify(auth, email),
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                TextButton(
-                  onPressed: state.isLoading || email.isEmpty
-                      ? null
-                      : () => auth.resendVerificationCode(email),
-                  child: const Text('Resend verification code'),
+                const SizedBox(height: AppSpacing.md),
+                Center(
+                  child: _remainingSeconds > 0
+                      ? Text(
+                          'Resend code in $_countdownLabel',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        )
+                      : TextButton(
+                          onPressed: state.isLoading || email.isEmpty
+                              ? null
+                              : () => _resend(auth, email),
+                          child: const Text('Resend verification code'),
+                        ),
                 ),
               ] else ...[
                 const SizedBox(height: AppSpacing.lg),
@@ -122,6 +169,17 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
     );
   }
 
+  Widget _fieldError(BuildContext context, String message) {
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xs),
+      child: Text(
+        message,
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: Theme.of(context).colorScheme.error),
+      ),
+    );
+  }
+
   Future<void> _verify(AuthController auth, String email) async {
     if (!_formKey.currentState!.validate()) {
       return;
@@ -134,6 +192,23 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
 
     if (verified && mounted && !auth.state.isAuthenticated) {
       _goToLogin(auth);
+    }
+  }
+
+  Future<void> _resend(AuthController auth, String email) async {
+    if (_remainingSeconds > 0 || auth.state.isLoading) {
+      return;
+    }
+
+    await auth.resendVerificationCode(email);
+
+    if (!mounted) {
+      return;
+    }
+
+    if (auth.state.errorMessage == null) {
+      _code.clear();
+      _startCountdown();
     }
   }
 
