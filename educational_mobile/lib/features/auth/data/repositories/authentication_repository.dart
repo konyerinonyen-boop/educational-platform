@@ -8,22 +8,34 @@ import '../services/auth_api_service.dart';
 abstract interface class AuthenticationRepository {
   Future<AuthUser> register(Map<String, dynamic> attributes);
 
-  Future<AuthUser> login({required String email, required String password});
+  Future<AuthUser> login({
+    required String email,
+    required String password,
+  });
 
   Future<AuthUser> loginWithGoogle(String idToken);
 
   Future<AuthUser> linkGoogle(String idToken);
 
-  Future<AuthUser> completeOnboarding(Map<String, dynamic> attributes);
+  Future<AuthUser> completeOnboarding(
+    Map<String, dynamic> attributes,
+  );
 
   Future<void> forgotPassword(String email);
 
   Future<void> resetPassword({
     required String email,
-    required String token,
+    required String code,
     required String password,
     required String passwordConfirmation,
   });
+
+  Future<void> verifyEmailCode({
+    required String email,
+    required String code,
+  });
+
+  Future<void> resendVerificationCode(String email);
 
   Future<AuthUser> restoreSession();
 
@@ -31,13 +43,15 @@ abstract interface class AuthenticationRepository {
 
   Future<AuthUser> refreshUser();
 
-  Future<void> resendVerificationNotification();
-
   Future<void> clearToken();
 }
 
-class ApiAuthenticationRepository implements AuthenticationRepository {
-  const ApiAuthenticationRepository(this._api, this._tokenStorage);
+class ApiAuthenticationRepository
+    implements AuthenticationRepository {
+  const ApiAuthenticationRepository(
+    this._api,
+    this._tokenStorage,
+  );
 
   final AuthApiService _api;
   final TokenStorage _tokenStorage;
@@ -63,7 +77,9 @@ class ApiAuthenticationRepository implements AuthenticationRepository {
 
   @override
   Future<AuthUser> loginWithGoogle(String idToken) async {
-    final AuthenticatedSession session = await _api.loginWithGoogle(idToken);
+    final AuthenticatedSession session =
+        await _api.loginWithGoogle(idToken);
+
     await _saveToken(session.token);
     return session.user;
   }
@@ -71,31 +87,59 @@ class ApiAuthenticationRepository implements AuthenticationRepository {
   @override
   Future<AuthUser> linkGoogle(String idToken) async {
     final String token = await _requiredSavedToken();
-    return _api.linkGoogle(idToken: idToken, bearerToken: token);
+
+    return _api.linkGoogle(
+      idToken: idToken,
+      bearerToken: token,
+    );
   }
 
   @override
-  Future<AuthUser> completeOnboarding(Map<String, dynamic> attributes) async {
+  Future<AuthUser> completeOnboarding(
+    Map<String, dynamic> attributes,
+  ) async {
     final String token = await _requiredSavedToken();
-    return _api.completeOnboarding(attributes: attributes, bearerToken: token);
+
+    return _api.completeOnboarding(
+      attributes: attributes,
+      bearerToken: token,
+    );
   }
 
   @override
-  Future<void> forgotPassword(String email) => _api.forgotPassword(email);
+  Future<void> forgotPassword(String email) {
+    return _api.forgotPassword(email);
+  }
 
   @override
   Future<void> resetPassword({
     required String email,
-    required String token,
+    required String code,
     required String password,
     required String passwordConfirmation,
   }) {
     return _api.resetPassword(
       email: email,
-      token: token,
+      code: code,
       password: password,
       passwordConfirmation: passwordConfirmation,
     );
+  }
+
+  @override
+  Future<void> verifyEmailCode({
+    required String email,
+    required String code,
+  }) {
+    return _api.verifyEmailCode(
+      email: email,
+      code: code,
+    );
+  }
+
+  @override
+  Future<void> resendVerificationCode(String email) {
+    return _api.resendVerificationCode(email);
   }
 
   @override
@@ -143,13 +187,9 @@ class ApiAuthenticationRepository implements AuthenticationRepository {
   }
 
   @override
-  Future<void> resendVerificationNotification() async {
-    final String token = await _requiredSavedToken();
-    await _api.resendVerificationNotification(token);
+  Future<void> clearToken() {
+    return _tokenStorage.delete();
   }
-
-  @override
-  Future<void> clearToken() => _tokenStorage.delete();
 
   Future<String> _requiredSavedToken() async {
     final String? token = await _tokenStorage.read();
@@ -168,7 +208,10 @@ class ApiAuthenticationRepository implements AuthenticationRepository {
     try {
       await _tokenStorage.write(token);
     } on Exception catch (error) {
-      throw NetworkException(NetworkFailureType.secureStorage, cause: error);
+      throw NetworkException(
+        NetworkFailureType.secureStorage,
+        cause: error,
+      );
     }
   }
 }

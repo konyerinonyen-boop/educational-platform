@@ -160,10 +160,10 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
               ),
             ],
 
-            if (widget.accountType == AccountType.teacher) ...[
+            if (widget.accountType == AccountType.profession) ...[
               const SizedBox(height: AppSpacing.lg),
 
-              _sectionTitle(context, 'Teaching profile'),
+              _sectionTitle(context, 'Professional profile'),
 
               const SizedBox(height: AppSpacing.md),
 
@@ -399,7 +399,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
           'education_level': _educationLevel.text.trim(),
       },
 
-      if (widget.accountType == AccountType.teacher) ...{
+      if (widget.accountType == AccountType.profession) ...{
         if (_bio.text.trim().isNotEmpty) 'bio': _bio.text.trim(),
 
         if (_qualification.text.trim().isNotEmpty)
@@ -409,7 +409,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
           'years_experience': int.parse(_yearsExperience.text.trim()),
 
         if (_subjects.text.trim().isNotEmpty)
-          'subjects': _subjects.text
+          'skills': _subjects.text
               .split(',')
               .map((subject) => subject.trim())
               .where((subject) => subject.isNotEmpty)

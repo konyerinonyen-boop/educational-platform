@@ -57,7 +57,7 @@ class _GoogleOnboardingScreenState extends State<GoogleOnboardingScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'How will you use EduPlatform?',
+              'How will you use AXORA?',
               style: theme.textTheme.headlineSmall,
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -105,7 +105,7 @@ class _GoogleOnboardingScreenState extends State<GoogleOnboardingScreen> {
                 'education_level',
               ),
             ],
-            if (_accountType == AccountType.teacher) ...[
+            if (_accountType == AccountType.profession) ...[
               const SizedBox(height: AppSpacing.lg),
               _field('Short bio (optional)', _bio, 'bio', maxLines: 3),
               const SizedBox(height: AppSpacing.md),
@@ -199,14 +199,14 @@ class _GoogleOnboardingScreenState extends State<GoogleOnboardingScreen> {
         if (_educationLevel.text.trim().isNotEmpty)
           'education_level': _educationLevel.text.trim(),
       },
-      if (_accountType == AccountType.teacher) ...{
+      if (_accountType == AccountType.profession) ...{
         if (_bio.text.trim().isNotEmpty) 'bio': _bio.text.trim(),
         if (_qualification.text.trim().isNotEmpty)
           'qualification': _qualification.text.trim(),
         if (_yearsExperience.text.trim().isNotEmpty)
           'years_experience': int.tryParse(_yearsExperience.text.trim()),
         if (_subjects.text.trim().isNotEmpty)
-          'subjects': _subjects.text
+          'skills': _subjects.text
               .split(',')
               .map((String subject) => subject.trim())
               .where((String subject) => subject.isNotEmpty)

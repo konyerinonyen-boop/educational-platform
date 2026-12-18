@@ -14,10 +14,11 @@ class AuthUser {
     this.emailVerifiedAt,
     this.phoneVerifiedAt,
     this.studentProfile,
-    this.teacherProfile,
+    this.professionProfile,
     this.linkedProviders = const [],
     this.ownedTutorials = const [],
     this.tutorialMemberships = const [],
+    this.tutorialEmployments = const [],
   });
 
   final int id;
@@ -32,10 +33,11 @@ class AuthUser {
   final DateTime? emailVerifiedAt;
   final DateTime? phoneVerifiedAt;
   final AuthProfile? studentProfile;
-  final AuthProfile? teacherProfile;
+  final AuthProfile? professionProfile;
   final List<String> linkedProviders;
   final List<OwnedTutorial> ownedTutorials;
   final List<AuthTutorialMembership> tutorialMemberships;
+  final List<AuthTutorialEmployment> tutorialEmployments;
 
   bool get isEmailVerified => emailVerifiedAt != null;
   bool get isActive => status == 'active';
@@ -58,12 +60,15 @@ class AuthUser {
       emailVerifiedAt: _parseDate(json['email_verified_at']),
       phoneVerifiedAt: _parseDate(json['phone_verified_at']),
       studentProfile: _parseProfile(json['student_profile']),
-      teacherProfile: _parseProfile(json['teacher_profile']),
+      professionProfile: _parseProfile(
+        json['profession_profile'] ?? json['teacher_profile'],
+      ),
       linkedProviders: (json['linked_providers'] as List<dynamic>? ?? const [])
           .whereType<String>()
           .toList(growable: false),
       ownedTutorials: _parseOwnedTutorials(json['owned_tutorials']),
       tutorialMemberships: _parseMemberships(json['tutorial_memberships']),
+      tutorialEmployments: _parseEmployments(json['tutorial_employments']),
     );
   }
 
@@ -94,6 +99,17 @@ class AuthUser {
     return value
         .whereType<Map<String, dynamic>>()
         .map(AuthTutorialMembership.fromJson)
+        .toList(growable: false);
+  }
+
+  static List<AuthTutorialEmployment> _parseEmployments(Object? value) {
+    if (value is! List) {
+      return const [];
+    }
+
+    return value
+        .whereType<Map<String, dynamic>>()
+        .map(AuthTutorialEmployment.fromJson)
         .toList(growable: false);
   }
 
@@ -151,6 +167,29 @@ class AuthTutorialMembership {
       role: json['role'] as String? ?? '',
       status: json['status'] as String? ?? '',
       joinedAt: AuthUser._parseDate(json['joined_at']),
+    );
+  }
+}
+
+class AuthTutorialEmployment {
+  const AuthTutorialEmployment({
+    required this.tutorialId,
+    required this.tutorialName,
+    required this.role,
+    required this.status,
+  });
+
+  final int tutorialId;
+  final String tutorialName;
+  final String role;
+  final String status;
+
+  factory AuthTutorialEmployment.fromJson(Map<String, dynamic> json) {
+    return AuthTutorialEmployment(
+      tutorialId: (json['tutorial_id'] as num).toInt(),
+      tutorialName: json['tutorial_name'] as String? ?? 'Tutorial centre',
+      role: json['role'] as String? ?? '',
+      status: json['status'] as String? ?? '',
     );
   }
 }

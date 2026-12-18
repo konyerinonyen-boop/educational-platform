@@ -32,7 +32,14 @@ class ProfessionSeeder extends Seeder
             'name' => 'manage professions',
             'guard_name' => 'web',
         ]);
+        $recruitmentPermission = Permission::query()->firstOrCreate([
+            'name' => 'manage recruitment',
+            'guard_name' => 'web',
+        ]);
+        Role::query()->firstOrCreate(['name' => 'super_admin', 'guard_name' => 'web']);
         Role::query()->whereIn('name', ['platform_admin', 'super_admin'])->where('guard_name', 'web')->get()
-            ->each(fn (Role $role) => $role->givePermissionTo($permission));
+            ->each(function (Role $role) use ($permission, $recruitmentPermission): void {
+                $role->givePermissionTo([$permission, $recruitmentPermission]);
+            });
     }
 }

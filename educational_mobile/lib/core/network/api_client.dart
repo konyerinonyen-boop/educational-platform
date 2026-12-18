@@ -42,6 +42,10 @@ class ApiClient {
     return _send('PATCH', path, body: body, bearerToken: bearerToken);
   }
 
+  Future<Map<String, dynamic>> delete(String path, {String? bearerToken}) {
+    return _send('DELETE', path, bearerToken: bearerToken);
+  }
+
   void close() {
     _client.close();
   }

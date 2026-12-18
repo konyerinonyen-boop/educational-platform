@@ -5,6 +5,7 @@ import '../../state/auth_controller.dart';
 import '../../state/auth_scope.dart';
 import '../../state/auth_state.dart';
 import '../widgets/auth_page_scaffold.dart';
+import 'password_reset_screen.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -49,7 +50,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               Text('Password help', style: theme.textTheme.titleLarge),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                'Enter your account email. If it is registered, we will send a secure reset link.',
+                'Enter your account email. If it is registered, we will send a six-digit reset code.',
                 style: theme.textTheme.bodyMedium,
               ),
               const SizedBox(height: AppSpacing.lg),
@@ -75,7 +76,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 ),
               const SizedBox(height: AppSpacing.lg),
               AppButton(
-                label: 'Send reset link',
+                label: 'Send reset code',
                 expand: true,
                 isLoading: state.isLoading,
                 onPressed: state.isLoading ? null : () => _submit(auth),
@@ -113,6 +114,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       return;
     }
 
-    await auth.requestPasswordReset(_email.text.trim());
+    final String email = _email.text.trim();
+    final bool requested = await auth.requestPasswordReset(email);
+    if (requested && mounted) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PasswordResetScreen(email: email),
+        ),
+      );
+    }
   }
 }

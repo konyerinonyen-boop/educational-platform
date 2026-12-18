@@ -14,10 +14,12 @@ class StoreJobVacancyRequest extends FormRequest
 
     public function rules(): array
     {
+        $required = $this->isMethod('post') ? 'required' : 'sometimes';
+
         return [
             'profession_id' => ['nullable', 'integer', Rule::exists('professions', 'id')->where('is_active', true)],
-            'title' => ['required', 'string', 'max:180'],
-            'description' => ['required', 'string', 'max:10000'],
+            'title' => [$required, 'string', 'max:180'],
+            'description' => [$required, 'string', 'max:10000'],
             'required_qualifications' => ['sometimes', 'array', 'max:30'],
             'required_qualifications.*' => ['string', 'max:180'],
             'responsibilities' => ['nullable', 'string', 'max:10000'],
@@ -25,7 +27,7 @@ class StoreJobVacancyRequest extends FormRequest
             'salary_min' => ['nullable', 'integer', 'min:0'],
             'salary_max' => ['nullable', 'integer', 'min:0', 'gte:salary_min'],
             'currency' => ['sometimes', 'string', 'size:3'],
-            'employment_type' => ['required', Rule::in(['full_time', 'part_time', 'contract', 'internship', 'temporary'])],
+            'employment_type' => [$required, Rule::in(['full_time', 'part_time', 'contract', 'internship', 'temporary'])],
             'location' => ['nullable', 'string', 'max:180'],
             'work_arrangement' => ['sometimes', Rule::in(['onsite', 'hybrid', 'remote'])],
             'application_deadline' => ['nullable', 'date', 'after:now'],

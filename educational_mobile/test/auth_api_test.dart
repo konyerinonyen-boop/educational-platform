@@ -16,7 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('authenticated user parses capabilities and tutorial memberships', () {
     final AuthUser user = AuthUser.fromJson({
-      ..._userJson(roles: ['student', 'teacher']),
+      ..._userJson(roles: ['student', 'profession']),
       'status': 'active',
       'onboarding_required': false,
       'linked_providers': ['google'],
@@ -39,7 +39,7 @@ void main() {
       ],
     });
 
-    expect(user.roles, ['student', 'teacher']);
+    expect(user.roles, ['student', 'profession']);
     expect(user.onboardingRequired, isFalse);
     expect(user.linkedProviders, ['google']);
     expect(user.ownedTutorials.single.name, 'JAMB Tutorials');
@@ -58,7 +58,7 @@ void main() {
             return _jsonResponse(
               _successResponse(
                 data: {
-                  'user': _userJson(roles: ['teacher']),
+                  'user': _userJson(roles: ['profession']),
                 },
               ),
               201,
@@ -68,7 +68,7 @@ void main() {
       );
 
       final user = await service.register({
-        'account_type': 'teacher',
+        'account_type': 'profession',
         'first_name': 'Ada',
         'last_name': 'Lovelace',
         'email': 'ada@example.test',
@@ -78,8 +78,8 @@ void main() {
 
       expect(request.method, 'POST');
       expect(request.url.path, '/api/v1/auth/register');
-      expect(jsonDecode(request.body)['account_type'], 'teacher');
-      expect(user.roles, ['teacher']);
+      expect(jsonDecode(request.body)['account_type'], 'profession');
+      expect(user.roles, ['profession']);
       expect(user.emailVerifiedAt, isNull);
     },
   );
@@ -172,7 +172,7 @@ void main() {
           return _jsonResponse(
             _successResponse(
               data: {
-                'user': _userJson(roles: ['student', 'teacher']),
+                'user': _userJson(roles: ['student', 'profession']),
               },
             ),
             200,
@@ -181,13 +181,13 @@ void main() {
       );
 
       final user = await repository.completeOnboarding({
-        'account_type': 'teacher',
+        'account_type': 'profession',
         'subjects': ['Mathematics'],
       });
 
       expect(request.url.path, '/api/v1/auth/onboarding');
       expect(request.headers['authorization'], 'Bearer plain-sanctum-token');
-      expect(user.roles, ['student', 'teacher']);
+      expect(user.roles, ['student', 'profession']);
     },
   );
 
@@ -211,7 +211,7 @@ void main() {
       await repository.forgotPassword('ada@example.test');
       await repository.resetPassword(
         email: 'ada@example.test',
-        token: 'signed-reset-token',
+        code: '123456',
         password: 'a-new-secret',
         passwordConfirmation: 'a-new-secret',
       );
@@ -221,7 +221,7 @@ void main() {
       expect(requests[1].url.path, '/api/v1/auth/reset-password');
       expect(jsonDecode(requests[1].body), {
         'email': 'ada@example.test',
-        'token': 'signed-reset-token',
+        'code': '123456',
         'password': 'a-new-secret',
         'password_confirmation': 'a-new-secret',
       });
@@ -523,24 +523,22 @@ void main() {
   );
 
   test(
-    'resending verification uses the authenticated notification endpoint',
+    'resending verification posts the account email to the public code endpoint',
     () async {
-      final _MemoryTokenStorage storage = _MemoryTokenStorage()
-        ..value = 'plain-sanctum-token';
       late http.Request request;
       final AuthenticationRepository repository = _repository(
-        storage: storage,
+        storage: _MemoryTokenStorage(),
         handler: (receivedRequest) async {
           request = receivedRequest;
           return _jsonResponse(_successResponse(data: null), 202);
         },
       );
 
-      await repository.resendVerificationNotification();
+      await repository.resendVerificationCode('ada@example.test');
 
       expect(request.method, 'POST');
-      expect(request.url.path, '/api/v1/auth/email/verification-notification');
-      expect(request.headers['authorization'], 'Bearer plain-sanctum-token');
+      expect(request.url.path, '/api/v1/auth/email/resend-code');
+      expect(jsonDecode(request.body), {'email': 'ada@example.test'});
     },
   );
 }

@@ -272,19 +272,22 @@ class AuthController extends ChangeNotifier {
     return false;
   }
 
-  Future<void> requestPasswordReset(String email) async {
+  Future<bool> requestPasswordReset(String email) async {
     _operations.beginRequest();
 
     try {
       await _repository.forgotPassword(email);
+
       _update(
         _state.copyWith(
           isLoading: false,
           clearError: true,
-          noticeMessage: 'If an account exists for that email, a password reset link has been sent.',
+          noticeMessage: 'If an account exists for that email, a password reset code has been sent.',
           noticeType: AuthNoticeType.success,
         ),
       );
+
+      return true;
     } on ApiException catch (error) {
       _operations.handleFailure(error);
     } on NetworkException catch (error) {
@@ -294,11 +297,13 @@ class AuthController extends ChangeNotifier {
         StateError('Password reset could not be requested.'),
       );
     }
+
+    return false;
   }
 
   Future<bool> resetPassword({
     required String email,
-    required String token,
+    required String code,
     required String password,
     required String passwordConfirmation,
   }) async {
@@ -307,7 +312,7 @@ class AuthController extends ChangeNotifier {
     try {
       await _repository.resetPassword(
         email: email,
-        token: token,
+        code: code,
         password: password,
         passwordConfirmation: passwordConfirmation,
       );
@@ -332,6 +337,63 @@ class AuthController extends ChangeNotifier {
     }
 
     return false;
+  }
+
+  Future<bool> verifyEmailCode({
+    required String email,
+    required String code,
+  }) async {
+    _operations.beginRequest();
+
+    try {
+      await _repository.verifyEmailCode(email: email, code: code);
+      _update(
+        _state.copyWith(
+          isLoading: false,
+          clearError: true,
+          noticeMessage: 'Your email address has been verified.',
+          noticeType: AuthNoticeType.success,
+          fieldErrors: const {},
+        ),
+      );
+      return true;
+    } on ApiException catch (error) {
+      _operations.handleFailure(error);
+    } on NetworkException catch (error) {
+      _operations.handleFailure(error);
+    } on Object {
+      _operations.handleFailure(
+        StateError('Email verification could not be completed.'),
+      );
+    }
+
+    return false;
+  }
+
+  Future<void> resendVerificationCode(String email) async {
+    _operations.beginRequest();
+
+    try {
+      await _repository.resendVerificationCode(email);
+      _update(
+        _state.copyWith(
+          isLoading: false,
+          clearError: true,
+          noticeMessage:
+              'If the account requires verification, a new code has been sent.',
+          noticeType: AuthNoticeType.success,
+          fieldErrors: const {},
+        ),
+      );
+    } on ApiException catch (error) {
+      _operations.handleFailure(error);
+    } on NetworkException catch (error) {
+      _operations.handleFailure(error);
+    } on Object {
+      _operations.handleFailure(
+        StateError('A verification code could not be sent.'),
+      );
+    }
   }
 
   Future<void> logout() async {
@@ -402,35 +464,6 @@ class AuthController extends ChangeNotifier {
     } on Object {
       _operations.handleFailure(
         StateError('Your account could not be refreshed.'),
-      );
-    }
-  }
-
-  Future<void> resendVerificationNotification() async {
-    _operations.beginRequest();
-
-    try {
-      await _repository.resendVerificationNotification();
-      _update(
-        _state.copyWith(
-          isLoading: false,
-          clearError: true,
-          noticeMessage: 'Verification email sent.',
-          noticeType: AuthNoticeType.success,
-          fieldErrors: const {},
-        ),
-      );
-    } on ApiException catch (error) {
-      if (error.isUnauthorized && _state.isAuthenticated) {
-        await _handleExpiredSession();
-      } else {
-        _operations.handleFailure(error);
-      }
-    } on NetworkException catch (error) {
-      _operations.handleFailure(error);
-    } on Object {
-      _operations.handleFailure(
-        StateError('Verification email could not be sent.'),
       );
     }
   }

@@ -23,7 +23,7 @@ AuthUser _user() {
     firstName: 'Ada',
     lastName: 'Lovelace',
     email: 'ada@example.test',
-    roles: const ['student', 'teacher', 'tutorial_owner', 'tutorial_staff'],
+    roles: const ['student', 'profession', 'tutorial_owner', 'tutorial_staff'],
     emailVerifiedAt: DateTime.utc(2026, 12, 8),
     ownedTutorials: const [
       OwnedTutorial(
@@ -159,11 +159,11 @@ void main() {
 
     await tester.tap(find.byType(DropdownButtonFormField<String>));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Teacher').last);
+    await tester.tap(find.text('Profession').last);
     await tester.pumpAndSettle();
 
-    expect(find.text('Make every lesson count'), findsOneWidget);
-    expect(find.text('Teaching profile'), findsOneWidget);
+    expect(find.text('Build your career in education'), findsOneWidget);
+    expect(find.text('Professional profile'), findsOneWidget);
 
     await tester.tap(find.byType(DropdownButtonFormField<String>));
     await tester.pumpAndSettle();

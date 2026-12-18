@@ -16,6 +16,10 @@ import 'features/tutorial_centres/data/repositories/tutorial_centre_repository.d
 import 'features/tutorial_centres/data/services/tutorial_centre_api_service.dart';
 import 'features/tutorial_centres/state/tutorial_centre_controller.dart';
 import 'features/tutorial_centres/state/tutorial_centre_scope.dart';
+import 'features/recruitment/data/repositories/recruitment_repository.dart';
+import 'features/recruitment/data/services/recruitment_api_service.dart';
+import 'features/recruitment/state/recruitment_controller.dart';
+import 'features/recruitment/state/recruitment_scope.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,10 +27,16 @@ void main() {
 }
 
 class MyApp extends StatefulWidget {
-  const MyApp({this.controller, this.tutorialCentreController, super.key});
+  const MyApp({
+    this.controller,
+    this.tutorialCentreController,
+    this.recruitmentController,
+    super.key,
+  });
 
   final AuthController? controller;
   final TutorialCentreController? tutorialCentreController;
+  final RecruitmentController? recruitmentController;
 
   @override
   State<MyApp> createState() => _MyAppState();
@@ -38,6 +48,8 @@ class _MyAppState extends State<MyApp> {
   late final ApiClient? _ownedApiClient;
   late final bool _ownsController;
   late final bool _ownsTutorialCentreController;
+  late final RecruitmentController? _recruitmentController;
+  late final bool _ownsRecruitmentController;
   late final AppFeedbackService _feedbackService;
   late AuthState _lastAuthState;
 
@@ -72,11 +84,23 @@ class _MyAppState extends State<MyApp> {
             onSessionExpired: authController.refreshUser,
             refreshAuthenticatedUser: authController.refreshUser,
           );
+      _ownsRecruitmentController = widget.recruitmentController == null;
+      _recruitmentController =
+          widget.recruitmentController ??
+          RecruitmentController(
+            ApiRecruitmentRepository(
+              RecruitmentApiService(apiClient),
+              tokenStorage,
+            ),
+            onSessionExpired: authController.refreshUser,
+          );
     } else {
       _ownedApiClient = null;
       _controller = widget.controller!;
       _tutorialCentreController = widget.tutorialCentreController;
       _ownsTutorialCentreController = false;
+      _recruitmentController = widget.recruitmentController;
+      _ownsRecruitmentController = false;
     }
 
     _lastAuthState = _controller.state;
@@ -150,6 +174,9 @@ class _MyAppState extends State<MyApp> {
     if (_ownsTutorialCentreController) {
       _tutorialCentreController?.dispose();
     }
+    if (_ownsRecruitmentController) {
+      _recruitmentController?.dispose();
+    }
     if (_ownsController) {
       _controller.dispose();
       _ownedApiClient?.close();
@@ -162,23 +189,28 @@ class _MyAppState extends State<MyApp> {
   Widget build(BuildContext context) {
     return AuthScope(
       controller: _controller,
-      child: TutorialCentreScope(
-        controller: _tutorialCentreController,
-        child: MaterialApp(
-          title: 'AXORA',
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.light,
-          darkTheme: AppTheme.dark,
-          themeMode: ThemeMode.system,
-          navigatorObservers: [AppFeedbackNavigatorObserver(_feedbackService)],
-          home: const AppLinkEntryPoint(),
-          onGenerateRoute: AppLinkEntryPoint.routeFor,
-          builder: (BuildContext context, Widget? child) {
-            return AppFeedbackHost(
-              service: _feedbackService,
-              child: child ?? const SizedBox.shrink(),
-            );
-          },
+      child: RecruitmentScope(
+        controller: _recruitmentController,
+        child: TutorialCentreScope(
+          controller: _tutorialCentreController,
+          child: MaterialApp(
+            title: 'AXORA',
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            themeMode: ThemeMode.system,
+            navigatorObservers: [
+              AppFeedbackNavigatorObserver(_feedbackService),
+            ],
+            home: const AppLinkEntryPoint(),
+            onGenerateRoute: AppLinkEntryPoint.routeFor,
+            builder: (BuildContext context, Widget? child) {
+              return AppFeedbackHost(
+                service: _feedbackService,
+                child: child ?? const SizedBox.shrink(),
+              );
+            },
+          ),
         ),
       ),
     );

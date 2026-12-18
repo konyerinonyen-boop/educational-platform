@@ -17,7 +17,7 @@ class UpdateTutorialEmploymentRequest extends FormRequest
         return [
             'role' => ['sometimes', 'string', 'max:120'],
             'permissions' => ['sometimes', 'array', 'max:30'],
-            'permissions.*' => ['string', 'max:100'],
+            'permissions.*' => [Rule::in(['manage_recruitment', 'manage_employees', 'view_applications'])],
             'status' => ['sometimes', Rule::in(['active', 'suspended', 'ended'])],
         ];
     }

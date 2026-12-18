@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\Admin\SubscriptionAdminController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\SubscriptionController;
 use App\Http\Controllers\Api\V1\SubscriptionWebhookController;
+use App\Http\Controllers\Api\V1\RecruitmentController;
 use App\Http\Controllers\Api\V1\TutorialController;
 use App\Http\Controllers\Api\V1\TutorialInvitationController;
 use Illuminate\Http\Request;
@@ -51,6 +52,10 @@ Route::prefix('v1')->group(function () {
             Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
 
             Route::post('/reset-password', [AuthController::class, 'resetPassword']);
+
+            Route::post('/email/verify-code', [AuthController::class, 'verifyEmailCode']);
+
+            Route::post('/email/resend-code', [AuthController::class, 'resendVerificationCode']);
 
             Route::get('/email/verify/{id}/{hash}', [AuthController::class, 'verifyEmailResult'])
                 ->middleware('signed')
@@ -113,6 +118,35 @@ Route::prefix('v1')->group(function () {
     */
 
     Route::middleware(['auth:sanctum', 'active', 'verified'])->group(function () {
+
+        /*
+        |--------------------------------------------------------------------------
+        | Profession and Recruitment
+        |--------------------------------------------------------------------------
+        */
+        Route::get('/professions', [RecruitmentController::class, 'professions']);
+        Route::post('/admin/professions', [RecruitmentController::class, 'storeProfession'])
+            ->middleware('can:manage professions');
+        Route::get('/jobs', [RecruitmentController::class, 'jobs']);
+        Route::get('/jobs/{job}', [RecruitmentController::class, 'showJob'])->whereNumber('job');
+        Route::post('/jobs/{job}/applications', [RecruitmentController::class, 'apply'])->whereNumber('job');
+        Route::get('/me/profession-profile', [RecruitmentController::class, 'professionProfile']);
+        Route::patch('/me/profession-profile', [RecruitmentController::class, 'updateProfessionProfile']);
+        Route::get('/me/profession-profile/cv', [RecruitmentController::class, 'professionCv']);
+        Route::get('/me/job-applications', [RecruitmentController::class, 'myApplications']);
+        Route::delete('/me/job-applications/{application}', [RecruitmentController::class, 'withdraw'])->whereNumber('application');
+        Route::get('/me/employments', [RecruitmentController::class, 'myEmployments']);
+        Route::get('/job-applications/{application}/cv', [RecruitmentController::class, 'applicationCv'])
+            ->whereNumber('application')
+            ->name('api.v1.job-applications.cv');
+
+        Route::post('/tutorials/{tutorial}/jobs', [RecruitmentController::class, 'storeJob']);
+        Route::get('/tutorials/{tutorial}/jobs', [RecruitmentController::class, 'centreJobs']);
+        Route::patch('/tutorials/{tutorial}/jobs/{job}', [RecruitmentController::class, 'updateJob'])->whereNumber('job');
+        Route::get('/tutorials/{tutorial}/jobs/{job}/applications', [RecruitmentController::class, 'applications'])->whereNumber('job');
+        Route::patch('/tutorials/{tutorial}/job-applications/{application}', [RecruitmentController::class, 'actOnApplication'])->whereNumber('application');
+        Route::get('/tutorials/{tutorial}/employments', [RecruitmentController::class, 'centreEmployments']);
+        Route::patch('/tutorials/{tutorial}/employments/{employment}', [RecruitmentController::class, 'updateEmployment'])->whereNumber('employment');
 
         /*
         |--------------------------------------------------------------------------

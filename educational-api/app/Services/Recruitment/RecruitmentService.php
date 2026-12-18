@@ -54,6 +54,17 @@ class RecruitmentService
             ?? $user->professionProfile()->create();
     }
 
+    public function professionCvPath(User $user): string
+    {
+        $this->assertProfessionAccount($user);
+        $path = $user->professionProfile?->cv_path;
+        if ($path === null) {
+            throw new \Illuminate\Database\Eloquent\ModelNotFoundException();
+        }
+
+        return $path;
+    }
+
     public function applicationCvPath(User $actor, int $applicationId): string
     {
         $application = $this->recruitment->findApplication($applicationId);
@@ -168,9 +179,6 @@ class RecruitmentService
             $cvPath = isset($attributes['cv'])
                 ? $attributes['cv']->store('profession-cvs')
                 : $profile->cv_path;
-            if ($cvPath === null) {
-                throw ValidationException::withMessages(['cv' => 'Upload a CV to apply for this vacancy.']);
-            }
 
             return $this->recruitment->createApplication($job, $applicant->getKey(), [
                 'cv_path' => $cvPath,

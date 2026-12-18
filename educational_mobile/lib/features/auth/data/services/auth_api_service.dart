@@ -80,7 +80,7 @@ class AuthApiService {
 
   Future<void> resetPassword({
     required String email,
-    required String token,
+    required String code,
     required String password,
     required String passwordConfirmation,
   }) async {
@@ -88,11 +88,25 @@ class AuthApiService {
       '$_authPath/reset-password',
       body: {
         'email': email,
-        'token': token,
+        'code': code,
         'password': password,
         'password_confirmation': passwordConfirmation,
       },
     );
+  }
+
+  Future<void> verifyEmailCode({
+    required String email,
+    required String code,
+  }) async {
+    await _client.post(
+      '$_authPath/email/verify-code',
+      body: {'email': email, 'code': code},
+    );
+  }
+
+  Future<void> resendVerificationCode(String email) async {
+    await _client.post('$_authPath/email/resend-code', body: {'email': email});
   }
 
   Future<void> logout(String token) async {
@@ -106,13 +120,6 @@ class AuthApiService {
     );
 
     return AuthUser.fromJson(_requiredMap(_requiredData(response)['user']));
-  }
-
-  Future<void> resendVerificationNotification(String token) async {
-    await _client.post(
-      '$_authPath/email/verification-notification',
-      bearerToken: token,
-    );
   }
 
   static Map<String, dynamic> _requiredData(Map<String, dynamic> response) {

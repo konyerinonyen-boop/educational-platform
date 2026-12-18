@@ -4,6 +4,8 @@ import 'package:educational_mobile/features/auth/presentation/screens/authentica
 import 'package:educational_mobile/features/auth/state/auth_scope.dart';
 import 'package:educational_mobile/features/tutorial_centres/presentation/screens/tutorial_centres_screen.dart';
 import 'package:educational_mobile/features/tutorial_centres/presentation/screens/tutorial_owner_centres_screen.dart';
+import 'package:educational_mobile/features/recruitment/presentation/screens/profession_jobs_screen.dart';
+import 'package:educational_mobile/features/recruitment/presentation/screens/tutorial_hiring_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'role_dashboard_screen.dart';
@@ -21,7 +23,7 @@ class _AuthenticatedAppShellState extends State<AuthenticatedAppShell> {
   static const List<String> _supportedRoles = [
     'tutorial_owner',
     'student',
-    'teacher',
+    'profession',
     'tutorial_staff',
   ];
 
@@ -83,6 +85,18 @@ class _AuthenticatedAppShellState extends State<AuthenticatedAppShell> {
           selectedIcon: Icon(Icons.apartment),
           label: 'My centres',
         ),
+      if (_hasOwnerAccess)
+        const NavigationDestination(
+          icon: Icon(Icons.work_outline),
+          selectedIcon: Icon(Icons.work),
+          label: 'Hiring',
+        ),
+      if (widget.user.roles.contains('profession'))
+        const NavigationDestination(
+          icon: Icon(Icons.work_history_outlined),
+          selectedIcon: Icon(Icons.work_history),
+          label: 'Career opportunities',
+        ),
       const NavigationDestination(
         icon: Icon(Icons.person_outline),
         selectedIcon: Icon(Icons.person),
@@ -141,12 +155,28 @@ class _AuthenticatedAppShellState extends State<AuthenticatedAppShell> {
         },
         onContextChanged: (id) => setState(() => _selectedContextId = id),
         onBrowseCentres: () => _selectDestination(1),
+        onBrowseJobs: () {
+          final int jobsIndex = destinations.indexWhere(
+            (destination) => destination.label == 'Career opportunities',
+          );
+          if (jobsIndex >= 0) {
+            _selectDestination(jobsIndex);
+          }
+        },
         onManageCentres: () {
           final int ownerIndex = destinations.indexWhere(
             (destination) => destination.label == 'My centres',
           );
           if (ownerIndex >= 0) {
             _selectDestination(ownerIndex);
+          }
+        },
+        onManageHiring: () {
+          final int hiringIndex = destinations.indexWhere(
+            (destination) => destination.label == 'Hiring',
+          );
+          if (hiringIndex >= 0) {
+            _selectDestination(hiringIndex);
           }
         },
       );
@@ -156,6 +186,8 @@ class _AuthenticatedAppShellState extends State<AuthenticatedAppShell> {
     return switch (selectedLabel) {
       'Discover' => const TutorialCentresScreen(),
       'My centres' => const TutorialOwnerCentresScreen(),
+      'Hiring' => const TutorialHiringScreen(),
+      'Career opportunities' => const ProfessionJobsScreen(),
       'Account' => AuthenticatedAccountScreen(user: user),
       _ => const SizedBox.shrink(),
     };
@@ -169,6 +201,16 @@ class _AuthenticatedAppShellState extends State<AuthenticatedAppShell> {
     if (role == 'tutorial_owner') {
       return widget.user.ownedTutorials
           .map((tutorial) => (id: tutorial.id, label: tutorial.name))
+          .toList(growable: false);
+    }
+
+    if (role == 'profession') {
+      return widget.user.tutorialEmployments
+          .where((employment) => employment.status == 'active')
+          .map(
+            (employment) =>
+                (id: employment.tutorialId, label: employment.tutorialName),
+          )
           .toList(growable: false);
     }
 

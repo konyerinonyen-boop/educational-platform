@@ -1,4 +1,5 @@
 import 'package:educational_mobile/design_system/design_system.dart';
+import 'package:educational_mobile/features/auth/data/models/auth_profile.dart';
 import 'package:educational_mobile/features/auth/data/models/auth_user.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,7 +17,9 @@ class RoleDashboardScreen extends StatelessWidget {
     required this.onRoleChanged,
     required this.onContextChanged,
     required this.onBrowseCentres,
+    required this.onBrowseJobs,
     required this.onManageCentres,
+    required this.onManageHiring,
     super.key,
   });
 
@@ -28,7 +31,9 @@ class RoleDashboardScreen extends StatelessWidget {
   final ValueChanged<String> onRoleChanged;
   final ValueChanged<int> onContextChanged;
   final VoidCallback onBrowseCentres;
+  final VoidCallback onBrowseJobs;
   final VoidCallback onManageCentres;
+  final VoidCallback onManageHiring;
 
   @override
   Widget build(BuildContext context) {
@@ -98,8 +103,8 @@ class RoleDashboardScreen extends StatelessWidget {
           _ownerOverview(theme),
         ] else if (role == 'student') ...[
           _studentOverview(theme),
-        ] else if (role == 'teacher') ...[
-          _teacherOverview(theme),
+        ] else if (role == 'profession') ...[
+          _professionOverview(theme),
         ] else if (role == 'tutorial_staff') ...[
           _staffOverview(theme),
         ] else ...[
@@ -255,52 +260,92 @@ class RoleDashboardScreen extends StatelessWidget {
     );
   }
 
-  Widget _teacherOverview(ThemeData theme) {
-    final List<AuthTutorialMembership> affiliations = user.tutorialMemberships
+  Widget _professionOverview(ThemeData theme) {
+    final List<AuthTutorialEmployment> affiliations = user.tutorialEmployments
+        .where((employment) => employment.status == 'active')
         .where(
-          (membership) =>
-              membership.role == 'teacher' &&
-              (selectedContextId == null ||
-                  membership.tutorialId == selectedContextId),
+          (employment) =>
+              selectedContextId == null ||
+              employment.tutorialId == selectedContextId,
         )
         .toList(growable: false);
-    final String? qualification = user.teacherProfile?.qualification;
-    final List<String> subjects = user.teacherProfile?.subjects ?? const [];
+    final AuthProfile? profile = user.professionProfile;
+    final String? qualification = profile?.qualifications.firstOrNull;
+    final List<String> skills = profile?.skills ?? const [];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Teaching profile', style: theme.textTheme.titleLarge),
+        Text('Professional profile', style: theme.textTheme.titleLarge),
         const SizedBox(height: AppSpacing.sm),
         AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (qualification != null)
-                Text(qualification, style: theme.textTheme.titleMedium),
-              if (subjects.isNotEmpty) ...[
+              if (profile?.headline case final headline?)
+                Text(headline, style: theme.textTheme.titleMedium),
+              if (profile?.primaryProfession case final occupation?) ...[
                 const SizedBox(height: AppSpacing.xs),
-                Text(subjects.join(' · '), style: theme.textTheme.bodyMedium),
+                Text(occupation, style: theme.textTheme.bodyMedium),
               ],
-              if (user.teacherProfile == null)
+              if (qualification != null) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(qualification, style: theme.textTheme.bodyMedium),
+              ],
+              if (skills.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(skills.join(' · '), style: theme.textTheme.bodyMedium),
+              ],
+              if (profile == null)
                 Text(
-                  'Add your teaching details to your account profile.',
+                  'Complete your Profession profile to get matched with relevant vacancies.',
                   style: theme.textTheme.bodyMedium,
                 ),
+              if (profile != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  profile.hasCv
+                      ? 'CV uploaded'
+                      : 'Add a CV to apply for vacancies.',
+                  style: theme.textTheme.bodySmall,
+                ),
+                if (profile.isJobSeeking == false)
+                  const SizedBox(height: AppSpacing.xs),
+                if (profile.isJobSeeking == false)
+                  const Text('Job seeking is currently turned off.'),
+              ],
               const SizedBox(height: AppSpacing.md),
               Text(
                 affiliations.isEmpty
-                    ? 'No tutorial-centre teaching memberships are linked to your account yet.'
-                    : 'Teaching memberships: ${affiliations.map((membership) => membership.tutorialName ?? 'Tutorial centre').join(', ')}',
+                    ? 'You are not currently employed by a tutorial centre.'
+                    : 'Current employment: ${affiliations.map((employment) => '${employment.role} at ${employment.tutorialName}').join(', ')}',
                 style: theme.textTheme.bodyMedium,
               ),
               const SizedBox(height: AppSpacing.md),
+              if (user.roles.contains('tutorial_owner') &&
+                  user.ownedTutorials.isNotEmpty) ...[
+                AppButton(
+                  label: 'Manage hiring',
+                  icon: Icons.work_outline,
+                  variant: AppButtonVariant.outlined,
+                  expand: true,
+                  onPressed: onManageHiring,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+              ],
               AppButton(
                 label: 'Browse tutorial centres',
                 icon: Icons.search,
                 variant: AppButtonVariant.outlined,
                 expand: true,
                 onPressed: onBrowseCentres,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              AppButton(
+                label: 'Browse job vacancies',
+                icon: Icons.work_outline,
+                expand: true,
+                onPressed: onBrowseJobs,
               ),
             ],
           ),
@@ -387,7 +432,7 @@ class RoleDashboardScreen extends StatelessWidget {
 
   String get _heroTitle => switch (role) {
     'tutorial_owner' => 'Grow your education business',
-    'teacher' => 'Make every lesson count',
+    'profession' => 'Build your career in education',
     'tutorial_staff' => 'Support your learning community',
     'student' => 'Keep moving toward your goals',
     _ => 'One ecosystem. Endless possibilities.',
@@ -396,7 +441,8 @@ class RoleDashboardScreen extends StatelessWidget {
   String get _heroSubtitle => switch (role) {
     'tutorial_owner' =>
       'Bring your learning community and business journey together.',
-    'teacher' => 'Your teaching journey, connected with AXORA.',
+    'profession' =>
+      'Find meaningful work across the tutorial-business industry.',
     'tutorial_staff' => 'Stay connected with the centres you support.',
     'student' => 'Find the right learning community for your next step.',
     _ => 'The business ecosystem for education.',
@@ -404,7 +450,7 @@ class RoleDashboardScreen extends StatelessWidget {
 
   String get _dashboardSubtitle => switch (role) {
     'tutorial_owner' => 'A clearer view of your education business.',
-    'teacher' => 'Your teaching experience, all in one place.',
+    'profession' => 'Your professional profile, opportunities and employment.',
     'tutorial_staff' => 'Your work with tutorial centres.',
     'student' => 'Your learning journey starts here.',
     _ => 'Your AXORA account overview.',
@@ -412,7 +458,7 @@ class RoleDashboardScreen extends StatelessWidget {
 
   static String _imageForRole(String? role) => switch (role) {
     'tutorial_owner' => 'assets/images/dashboard/tutorial-owner.webp',
-    'teacher' => 'assets/images/dashboard/teacher-classroom.webp',
+    'profession' => 'assets/images/dashboard/teacher-classroom.webp',
     'tutorial_staff' => 'assets/images/dashboard/tutorial-staff.webp',
     'student' => 'assets/images/dashboard/student-learning.webp',
     _ => 'assets/images/dashboard/exam-preparation.webp',

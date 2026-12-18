@@ -10,12 +10,10 @@ import '../auth_gate.dart';
 class PasswordResetScreen extends StatefulWidget {
   const PasswordResetScreen({
     required this.email,
-    required this.token,
     super.key,
   });
 
   final String email;
-  final String token;
 
   @override
   State<PasswordResetScreen> createState() => _PasswordResetScreenState();
@@ -23,11 +21,13 @@ class PasswordResetScreen extends StatefulWidget {
 
 class _PasswordResetScreenState extends State<PasswordResetScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final TextEditingController _code = TextEditingController();
   final TextEditingController _password = TextEditingController();
   final TextEditingController _confirmation = TextEditingController();
 
   @override
   void dispose() {
+    _code.dispose();
     _password.dispose();
     _confirmation.dispose();
     super.dispose();
@@ -59,10 +59,23 @@ class _PasswordResetScreenState extends State<PasswordResetScreen> {
               Text('Set a new password', style: theme.textTheme.titleLarge),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                'Create a new password for ${widget.email}.',
+                'Enter the six-digit code sent to ${widget.email}, then choose a new password.',
                 style: theme.textTheme.bodyMedium,
               ),
               const SizedBox(height: AppSpacing.lg),
+              AppTextField(
+                label: 'Six-digit reset code',
+                controller: _code,
+                keyboardType: TextInputType.number,
+                enabled: !state.isLoading,
+                validator: (String? value) =>
+                    value == null || !RegExp(r'^\d{6}$').hasMatch(value.trim())
+                    ? 'Enter the six-digit code from your email.'
+                    : null,
+              ),
+              if (state.fieldErrors['code']?.firstOrNull case final error?)
+                _fieldError(context, error),
+              const SizedBox(height: AppSpacing.md),
               AppTextField(
                 label: 'New password',
                 controller: _password,
@@ -124,7 +137,7 @@ class _PasswordResetScreenState extends State<PasswordResetScreen> {
 
     final bool reset = await auth.resetPassword(
       email: widget.email,
-      token: widget.token,
+      code: _code.text.trim(),
       password: _password.text,
       passwordConfirmation: _confirmation.text,
     );

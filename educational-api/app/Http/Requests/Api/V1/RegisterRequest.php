@@ -49,6 +49,10 @@ class RegisterRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        if ($this->input('account_type') === 'teacher') {
+            $this->merge(['account_type' => 'profession']);
+        }
+
         $this->merge([
             'account_type' => $this->input('account_type', 'student'),
         ]);

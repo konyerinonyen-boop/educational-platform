@@ -4,7 +4,11 @@ enum AccountType {
     'Student',
     'Prepare for your JAMB exams with a guided study plan.',
   ),
-  teacher('teacher', 'Teacher', 'Share your subject expertise with learners.'),
+  profession(
+    'profession',
+    'Profession',
+    'Find work and opportunities across the tutorial-centre industry.',
+  ),
   tutorialOwner(
     'tutorial_owner',
     'Tutorial owner',

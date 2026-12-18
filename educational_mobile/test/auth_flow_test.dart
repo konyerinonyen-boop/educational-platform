@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('restored teacher role opens the teacher dashboard', (
+  testWidgets('restored profession role opens the profession dashboard', (
     tester,
   ) async {
     final AuthController controller = AuthController(
@@ -20,8 +20,8 @@ void main() {
 
     expect(find.text('AXORA'), findsOneWidget);
     expect(find.text('Welcome back, Ada'), findsOneWidget);
-    expect(find.text('Make every lesson count'), findsOneWidget);
-    expect(find.text('Teaching profile'), findsOneWidget);
+    expect(find.text('Build your career in education'), findsOneWidget);
+    expect(find.text('Professional profile'), findsOneWidget);
   });
 
   testWidgets('welcome flow offers the three server-supported account types', (
@@ -39,7 +39,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Student'), findsOneWidget);
-    expect(find.text('Teacher'), findsOneWidget);
+    expect(find.text('Profession'), findsOneWidget);
     expect(find.text('Tutorial owner'), findsOneWidget);
     expect(find.textContaining('server-issued invitation'), findsOneWidget);
   });
@@ -57,7 +57,7 @@ void main() {
 
     expect(find.text('Complete your account'), findsOneWidget);
     expect(find.text('Student'), findsOneWidget);
-    expect(find.text('Teacher'), findsOneWidget);
+    expect(find.text('Profession'), findsOneWidget);
     expect(find.text('Tutorial owner'), findsOneWidget);
   });
 
@@ -148,7 +148,7 @@ void main() {
       );
 
       final bool completed = await controller.completeOnboarding({
-        'account_type': 'teacher',
+        'account_type': 'profession',
       });
 
       expect(completed, isFalse);
@@ -205,7 +205,7 @@ final AuthUser _teacherUser = AuthUser(
   firstName: 'Ada',
   lastName: 'Lovelace',
   email: 'ada@example.test',
-  roles: ['teacher'],
+  roles: ['profession'],
   emailVerifiedAt: DateTime.utc(2026, 12, 8),
 );
 
@@ -284,10 +284,19 @@ class _FakeAuthenticationRepository implements AuthenticationRepository {
   @override
   Future<void> resetPassword({
     required String email,
-    required String token,
+    required String code,
     required String password,
     required String passwordConfirmation,
   }) async {}
+
+  @override
+  Future<void> verifyEmailCode({
+    required String email,
+    required String code,
+  }) async {}
+
+  @override
+  Future<void> resendVerificationCode(String email) async {}
 
   @override
   Future<AuthUser> restoreSession() async {
@@ -309,8 +318,6 @@ class _FakeAuthenticationRepository implements AuthenticationRepository {
   Future<AuthUser> refreshUser() async => user ?? _teacherUser;
 
   @override
-  Future<void> resendVerificationNotification() async {}
-
   @override
   Future<void> clearToken() async {
     clearTokenCalls++;

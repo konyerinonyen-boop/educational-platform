@@ -130,23 +130,23 @@ class AuthenticatedAccountScreen extends StatelessWidget {
                 ],
               ),
             ),
-            if (user.teacherProfile != null) ...[
+            if (user.professionProfile != null) ...[
               const SizedBox(height: AppSpacing.lg),
               AppCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Teaching profile', style: theme.textTheme.titleLarge),
-                    if (user.teacherProfile!.qualification case final value?)
+                    if (user.professionProfile!.headline case final value?)
                       Padding(
                         padding: const EdgeInsets.only(top: AppSpacing.sm),
                         child: Text(value, style: theme.textTheme.bodyMedium),
                       ),
-                    if (user.teacherProfile!.subjects.isNotEmpty)
+                    if (user.professionProfile!.skills.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: AppSpacing.sm),
                         child: Text(
-                          user.teacherProfile!.subjects.join(' · '),
+                          user.professionProfile!.skills.join(' · '),
                           style: theme.textTheme.bodyMedium,
                         ),
                       ),

@@ -61,7 +61,7 @@ class _AccountTypeCard extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final IconData icon = switch (accountType) {
       AccountType.student => Icons.school_outlined,
-      AccountType.teacher => Icons.cast_for_education_outlined,
+      AccountType.profession => Icons.work_outline,
       AccountType.tutorialOwner => Icons.apartment_outlined,
     };
 
