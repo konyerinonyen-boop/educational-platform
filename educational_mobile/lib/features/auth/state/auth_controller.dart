@@ -17,11 +17,11 @@ import 'tutorial_invitation_coordinator.dart';
 
 /// Lightweight authentication coordinator.
 ///
-/// State lives here; the operational details are delegated:
-///  - [AuthOperations]: request lifecycle, failure mapping, expired sessions.
-///  - [AuthSessionStore]: local token cleanup.
-///  - [GoogleIdentityCoordinator]: Google sign-in lifecycle.
-///  - [TutorialInvitationCoordinator]: invitation preview/acceptance.
+/// State lives here; operational details are delegated to:
+/// - AuthOperations: request lifecycle and failure mapping.
+/// - AuthSessionStore: local token cleanup.
+/// - GoogleIdentityCoordinator: Google sign-in lifecycle.
+/// - TutorialInvitationCoordinator: invitation preview and acceptance.
 class AuthController extends ChangeNotifier {
   AuthController(
     this._repository, {
@@ -35,6 +35,7 @@ class AuthController extends ChangeNotifier {
          AuthSessionStore(_repository),
        ) {
     _operations.attach(update: _update, readState: () => _state);
+
     _invitationCoordinator = TutorialInvitationCoordinator(
       _resolveInvitationRepository(),
       refreshUser,
@@ -45,8 +46,11 @@ class AuthController extends ChangeNotifier {
   final GoogleIdentityCoordinator _google;
   final AuthSessionStore _sessionStore;
   final AuthOperations _operations;
+
   late final TutorialInvitationCoordinator _invitationCoordinator;
+
   final TutorialInvitationRepository? tutorialInvitationRepository;
+
   AuthState _state = const AuthState();
   bool _isDisposed = false;
 
@@ -59,14 +63,13 @@ class AuthController extends ChangeNotifier {
   Future<String?> authenticateWithGoogle() => _google.signIn();
 
   Future<void> initialize() async {
-    if (_state.isLoading) {
-      return;
-    }
+    if (_state.isLoading) return;
 
     _operations.beginRequest();
 
     try {
       final AuthUser user = await _repository.restoreSession();
+
       _update(
         _state.copyWith(
           isInitialized: true,
@@ -78,6 +81,7 @@ class AuthController extends ChangeNotifier {
     } on ApiException catch (error) {
       final bool tokenCleared =
           !error.isUnauthorized || await _clearLocalSession();
+
       final bool hasNoSession = error.isMissingSession;
 
       _update(
@@ -122,6 +126,7 @@ class AuthController extends ChangeNotifier {
 
     try {
       final AuthUser user = await _repository.register(attributes);
+
       _update(
         _state.copyWith(
           isInitialized: true,
@@ -135,6 +140,7 @@ class AuthController extends ChangeNotifier {
           fieldErrors: const {},
         ),
       );
+
       return true;
     } on ApiException catch (error) {
       _operations.handleFailure(error);
@@ -157,6 +163,7 @@ class AuthController extends ChangeNotifier {
         email: email,
         password: password,
       );
+
       _update(
         _state.copyWith(
           isInitialized: true,
@@ -168,6 +175,7 @@ class AuthController extends ChangeNotifier {
           fieldErrors: const {},
         ),
       );
+
       return true;
     } on ApiException catch (error) {
       _operations.handleFailure(error);
@@ -185,6 +193,7 @@ class AuthController extends ChangeNotifier {
 
     try {
       final AuthUser user = await _repository.loginWithGoogle(idToken);
+
       _update(
         _state.copyWith(
           isInitialized: true,
@@ -196,6 +205,7 @@ class AuthController extends ChangeNotifier {
           fieldErrors: const {},
         ),
       );
+
       return true;
     } on ApiException catch (error) {
       _operations.handleFailure(
@@ -219,6 +229,7 @@ class AuthController extends ChangeNotifier {
 
     try {
       final AuthUser user = await _repository.linkGoogle(idToken);
+
       _update(
         _state.copyWith(
           isInitialized: true,
@@ -230,6 +241,7 @@ class AuthController extends ChangeNotifier {
           noticeType: AuthNoticeType.success,
         ),
       );
+
       return true;
     } on ApiException catch (error) {
       await _handleUnauthorizedOrFailure(error);
@@ -247,6 +259,7 @@ class AuthController extends ChangeNotifier {
 
     try {
       final AuthUser user = await _repository.completeOnboarding(attributes);
+
       _update(
         _state.copyWith(
           isInitialized: true,
@@ -258,6 +271,7 @@ class AuthController extends ChangeNotifier {
           noticeType: AuthNoticeType.success,
         ),
       );
+
       return true;
     } on ApiException catch (error) {
       await _handleUnauthorizedOrFailure(error);
@@ -272,6 +286,10 @@ class AuthController extends ChangeNotifier {
     return false;
   }
 
+  // ------------------------------------------------------------
+  // PASSWORD RECOVERY
+  // ------------------------------------------------------------
+
   Future<bool> requestPasswordReset(String email) async {
     _operations.beginRequest();
 
@@ -284,6 +302,7 @@ class AuthController extends ChangeNotifier {
           clearError: true,
           noticeMessage: 'If an account exists for that email, a password reset code has been sent.',
           noticeType: AuthNoticeType.success,
+          fieldErrors: const {},
         ),
       );
 
@@ -301,9 +320,50 @@ class AuthController extends ChangeNotifier {
     return false;
   }
 
-  Future<bool> resetPassword({
+  /// Verifies the six-digit password recovery OTP.
+  ///
+  /// The API returns a short-lived reset authorization token.
+  /// This token is passed to the next screen and is not an
+  /// authenticated Sanctum session.
+  Future<String?> verifyPasswordResetCode({
     required String email,
     required String code,
+  }) async {
+    _operations.beginRequest();
+
+    try {
+      final String resetToken = await _repository.verifyPasswordResetCode(
+        email: email,
+        code: code,
+      );
+
+      _update(
+        _state.copyWith(
+          isLoading: false,
+          clearError: true,
+          clearNotice: true,
+          fieldErrors: const {},
+        ),
+      );
+
+      return resetToken;
+    } on ApiException catch (error) {
+      _operations.handleFailure(error);
+    } on NetworkException catch (error) {
+      _operations.handleFailure(error);
+    } on Object {
+      _operations.handleFailure(
+        StateError('The verification code could not be verified.'),
+      );
+    }
+
+    return null;
+  }
+
+  /// Completes password recovery using the one-time reset token.
+  Future<bool> completePasswordReset({
+    required String email,
+    required String resetToken,
     required String password,
     required String passwordConfirmation,
   }) async {
@@ -312,10 +372,11 @@ class AuthController extends ChangeNotifier {
     try {
       await _repository.resetPassword(
         email: email,
-        code: code,
+        resetToken: resetToken,
         password: password,
         passwordConfirmation: passwordConfirmation,
       );
+
       _update(
         _state.copyWith(
           isLoading: false,
@@ -323,8 +384,10 @@ class AuthController extends ChangeNotifier {
           noticeMessage:
               'Your password has been reset. Sign in with your new password.',
           noticeType: AuthNoticeType.success,
+          fieldErrors: const {},
         ),
       );
+
       return true;
     } on ApiException catch (error) {
       _operations.handleFailure(error);
@@ -339,6 +402,10 @@ class AuthController extends ChangeNotifier {
     return false;
   }
 
+  // ------------------------------------------------------------
+  // EMAIL VERIFICATION
+  // ------------------------------------------------------------
+
   Future<bool> verifyEmailCode({
     required String email,
     required String code,
@@ -347,6 +414,7 @@ class AuthController extends ChangeNotifier {
 
     try {
       await _repository.verifyEmailCode(email: email, code: code);
+
       _update(
         _state.copyWith(
           isLoading: false,
@@ -356,6 +424,7 @@ class AuthController extends ChangeNotifier {
           fieldErrors: const {},
         ),
       );
+
       return true;
     } on ApiException catch (error) {
       _operations.handleFailure(error);
@@ -375,6 +444,7 @@ class AuthController extends ChangeNotifier {
 
     try {
       await _repository.resendVerificationCode(email);
+
       _update(
         _state.copyWith(
           isLoading: false,
@@ -396,11 +466,16 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  // ------------------------------------------------------------
+  // SESSION MANAGEMENT
+  // ------------------------------------------------------------
+
   Future<void> logout() async {
     _operations.beginRequest();
 
     try {
       await _repository.logout();
+
       _update(
         _state.copyWith(
           isInitialized: true,
@@ -415,6 +490,7 @@ class AuthController extends ChangeNotifier {
       );
     } on ApiException catch (error) {
       final bool tokenCleared = await _clearLocalSession();
+
       _finishLogoutFailure(
         tokenCleared
             ? error.isUnauthorized
@@ -424,6 +500,7 @@ class AuthController extends ChangeNotifier {
       );
     } on NetworkException catch (error) {
       final bool tokenCleared = await _clearLocalSession();
+
       _finishLogoutFailure(
         tokenCleared
             ? 'You were signed out on this device, but the service could not revoke your token. ${error.message}'
@@ -431,6 +508,7 @@ class AuthController extends ChangeNotifier {
       );
     } on Object {
       final bool tokenCleared = await _clearLocalSession();
+
       _finishLogoutFailure(
         tokenCleared
             ? 'You were signed out on this device, but the service could not revoke your token. Please try again.'
@@ -444,6 +522,7 @@ class AuthController extends ChangeNotifier {
 
     try {
       final AuthUser user = await _repository.refreshUser();
+
       _update(
         _state.copyWith(
           isInitialized: true,
@@ -468,6 +547,10 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  // ------------------------------------------------------------
+  // TUTORIAL INVITATIONS
+  // ------------------------------------------------------------
+
   Future<TutorialInvitation> previewInvitation(String token) {
     return _invitationCoordinator.preview(token);
   }
@@ -478,6 +561,7 @@ class AuthController extends ChangeNotifier {
     try {
       final AcceptedTutorialMembership? membership =
           await _invitationCoordinator.accept(token);
+
       _update(
         _state.copyWith(
           isInitialized: true,
@@ -488,6 +572,7 @@ class AuthController extends ChangeNotifier {
           noticeType: AuthNoticeType.success,
         ),
       );
+
       return true;
     } on ApiException catch (error) {
       await _handleUnauthorizedOrFailure(
@@ -504,6 +589,10 @@ class AuthController extends ChangeNotifier {
 
     return false;
   }
+
+  // ------------------------------------------------------------
+  // UI STATE HELPERS
+  // ------------------------------------------------------------
 
   void clearRegistration() {
     _update(
@@ -543,6 +632,10 @@ class AuthController extends ChangeNotifier {
     _update(_state.copyWith(errorMessage: message, clearNotice: true));
   }
 
+  // ------------------------------------------------------------
+  // INTERNAL HELPERS
+  // ------------------------------------------------------------
+
   Future<void> _handleUnauthorizedOrFailure(
     ApiException error, {
     Object? failureOverride,
@@ -556,6 +649,7 @@ class AuthController extends ChangeNotifier {
 
   Future<void> _handleExpiredSession() async {
     final bool tokenCleared = await _clearLocalSession();
+
     _update(
       _state.copyWith(
         isInitialized: true,
@@ -568,7 +662,9 @@ class AuthController extends ChangeNotifier {
     );
   }
 
-  Future<bool> _clearLocalSession() => _sessionStore.clearLocalSession();
+  Future<bool> _clearLocalSession() {
+    return _sessionStore.clearLocalSession();
+  }
 
   void _finishLogoutFailure(String message) {
     _update(
@@ -586,6 +682,7 @@ class AuthController extends ChangeNotifier {
   TutorialInvitationRepository _resolveInvitationRepository() {
     final TutorialInvitationRepository? repository =
         tutorialInvitationRepository;
+
     if (repository != null) {
       return repository;
     }
@@ -595,6 +692,7 @@ class AuthController extends ChangeNotifier {
 
   void _update(AuthState state) {
     _state = state;
+
     if (!_isDisposed) {
       notifyListeners();
     }
@@ -608,12 +706,10 @@ class AuthController extends ChangeNotifier {
   }
 }
 
-/// Fallback used when no explicit invitation repository was injected but the
-/// main repository itself implements the invitation contract.
+/// Fallback used when no explicit invitation repository was injected.
 class _DelegatingTutorialInvitationRepository
     implements TutorialInvitationRepository {
-  const _DelegatingTutorialInvitationRepository(AuthController controller)
-    : _controller = controller;
+  const _DelegatingTutorialInvitationRepository(this._controller);
 
   final AuthController _controller;
 
@@ -621,6 +717,7 @@ class _DelegatingTutorialInvitationRepository
   Future<TutorialInvitation> preview(String token) {
     final TutorialInvitationRepository? repository =
         _controller.tutorialInvitationRepository;
+
     if (repository == null) {
       throw StateError('Tutorial invitation service is not configured.');
     }
@@ -632,65 +729,11 @@ class _DelegatingTutorialInvitationRepository
   Future<AcceptedTutorialMembership> accept(String token) {
     final TutorialInvitationRepository? repository =
         _controller.tutorialInvitationRepository;
+
     if (repository == null) {
       throw StateError('Tutorial invitation service is not configured.');
     }
 
     return repository.accept(token);
-  }
-
-  Future<String?> verifyPasswordResetCode({
-    required String email,
-    required String code,
-  }) async {
-    _beginRequest();
-
-    try {
-      final String resetToken = await _repository.verifyPasswordResetCode(
-        email: email,
-        code: code,
-      );
-
-      _setState(
-        _state.copyWith(isLoading: false, clearError: true, clearNotice: true),
-      );
-
-      return resetToken;
-    } catch (error) {
-      _handleError(error);
-      return null;
-    }
-  }
-
-  Future<bool> completePasswordReset({
-    required String email,
-    required String resetToken,
-    required String password,
-    required String passwordConfirmation,
-  }) async {
-    _beginRequest();
-
-    try {
-      await _repository.resetPassword(
-        email: email,
-        resetToken: resetToken,
-        password: password,
-        passwordConfirmation: passwordConfirmation,
-      );
-
-      _setState(
-        _state.copyWith(
-          isLoading: false,
-          clearError: true,
-          noticeMessage: 'Your password has been updated successfully.',
-          noticeType: AuthNoticeType.success,
-        ),
-      );
-
-      return true;
-    } catch (error) {
-      _handleError(error);
-      return false;
-    }
   }
 }

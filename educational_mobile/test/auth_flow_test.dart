@@ -74,6 +74,7 @@ void main() {
 
     await tester.pumpWidget(MyApp(controller: controller));
     await tester.pumpAndSettle();
+
     await controller.login(email: 'ada@example.test', password: 'bad-password');
     await tester.pump();
 
@@ -88,6 +89,7 @@ void main() {
 
     await tester.tap(find.text('Create an account'));
     await tester.pumpAndSettle();
+
     expect(find.byKey(const ValueKey('app-feedback-error')), findsNothing);
   });
 
@@ -109,6 +111,7 @@ void main() {
         'Something went wrong. Please try again.',
       );
       expect(controller.state.errorMessage, isNot(contains('SQLSTATE')));
+
       controller.dispose();
     },
   );
@@ -134,6 +137,7 @@ void main() {
         'Something went wrong. Please try again.',
       );
       expect(controller.state.errorMessage, isNot(contains('SQLSTATE')));
+
       controller.dispose();
     },
   );
@@ -157,6 +161,7 @@ void main() {
         controller.state.errorMessage,
         'Something went wrong. Please try again.',
       );
+
       controller.dispose();
     },
   );
@@ -176,6 +181,7 @@ void main() {
       expect(repository.lastGoogleIdToken, 'verified-id-token');
       expect(controller.state.user?.onboardingRequired, isTrue);
       expect(controller.state.isLoading, isFalse);
+
       controller.dispose();
     },
   );
@@ -188,6 +194,7 @@ void main() {
             message: 'Your sign-in details are incorrect or your session has expired. Please sign in again.',
           ),
         );
+
     final AuthController controller = AuthController(repository);
 
     await controller.login(email: 'ada@example.test', password: 'bad-password');
@@ -195,6 +202,44 @@ void main() {
     expect(controller.state.errorMessage, contains('sign-in details'));
     expect(repository.clearTokenCalls, 0);
     expect(controller.state.isLoading, isFalse);
+
+    controller.dispose();
+  });
+
+  test('password reset OTP returns a one-time reset token', () async {
+    final _FakeAuthenticationRepository repository =
+        _FakeAuthenticationRepository();
+    final AuthController controller = AuthController(repository);
+
+    final String? token = await controller.verifyPasswordResetCode(
+      email: 'ada@example.test',
+      code: '123456',
+    );
+
+    expect(token, 'one-time-reset-grant');
+    expect(controller.state.isLoading, isFalse);
+    expect(controller.state.errorMessage, isNull);
+
+    controller.dispose();
+  });
+
+  test('password reset submits the reset token instead of the OTP', () async {
+    final _FakeAuthenticationRepository repository =
+        _FakeAuthenticationRepository();
+    final AuthController controller = AuthController(repository);
+
+    final bool completed = await controller.completePasswordReset(
+      email: 'ada@example.test',
+      resetToken: 'one-time-reset-grant',
+      password: 'new-password',
+      passwordConfirmation: 'new-password',
+    );
+
+    expect(completed, isTrue);
+    expect(repository.lastResetToken, 'one-time-reset-grant');
+    expect(controller.state.isLoading, isFalse);
+    expect(controller.state.noticeType, AuthNoticeType.success);
+
     controller.dispose();
   });
 }
@@ -232,8 +277,10 @@ class _FakeAuthenticationRepository implements AuthenticationRepository {
   final Object? registerError;
   final Object? loginError;
   final Object? onboardingError;
+
   Map<String, dynamic>? lastRegistration;
   String? lastGoogleIdToken;
+  String? lastResetToken;
   int clearTokenCalls = 0;
 
   @override
@@ -282,12 +329,22 @@ class _FakeAuthenticationRepository implements AuthenticationRepository {
   Future<void> forgotPassword(String email) async {}
 
   @override
-  Future<void> resetPassword({
+  Future<String> verifyPasswordResetCode({
     required String email,
     required String code,
+  }) async {
+    return 'one-time-reset-grant';
+  }
+
+  @override
+  Future<void> resetPassword({
+    required String email,
+    required String resetToken,
     required String password,
     required String passwordConfirmation,
-  }) async {}
+  }) async {
+    lastResetToken = resetToken;
+  }
 
   @override
   Future<void> verifyEmailCode({
@@ -317,7 +374,6 @@ class _FakeAuthenticationRepository implements AuthenticationRepository {
   @override
   Future<AuthUser> refreshUser() async => user ?? _teacherUser;
 
-  @override
   @override
   Future<void> clearToken() async {
     clearTokenCalls++;

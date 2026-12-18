@@ -201,42 +201,64 @@ void main() {
     },
   );
 
-  test(
-    'password recovery posts only required reset fields to Laravel endpoints',
-    () async {
-      final List<http.Request> requests = [];
-      var requestCount = 0;
-      final AuthenticationRepository repository = _repository(
-        storage: _MemoryTokenStorage(),
-        handler: (request) async {
-          requests.add(request);
-          requestCount++;
+  test('password recovery uses OTP verification and a reset grant', () async {
+    final List<http.Request> requests = [];
+    var requestCount = 0;
+
+    final AuthenticationRepository repository = _repository(
+      storage: _MemoryTokenStorage(),
+      handler: (request) async {
+        requests.add(request);
+        requestCount++;
+
+        if (requestCount == 2) {
           return _jsonResponse(
-            _successResponse(data: null),
-            requestCount == 1 ? 202 : 200,
+            _successResponse(data: {'reset_token': 'one-time-reset-grant'}),
+            200,
           );
-        },
-      );
+        }
 
-      await repository.forgotPassword('ada@example.test');
-      await repository.resetPassword(
-        email: 'ada@example.test',
-        code: '123456',
-        password: 'a-new-secret',
-        passwordConfirmation: 'a-new-secret',
-      );
+        return _jsonResponse(
+          _successResponse(data: null),
+          requestCount == 1 ? 202 : 200,
+        );
+      },
+    );
 
-      expect(requests[0].url.path, '/api/v1/auth/forgot-password');
-      expect(jsonDecode(requests[0].body), {'email': 'ada@example.test'});
-      expect(requests[1].url.path, '/api/v1/auth/reset-password');
-      expect(jsonDecode(requests[1].body), {
-        'email': 'ada@example.test',
-        'code': '123456',
-        'password': 'a-new-secret',
-        'password_confirmation': 'a-new-secret',
-      });
-    },
-  );
+    await repository.forgotPassword('ada@example.test');
+
+    final resetToken = await repository.verifyPasswordResetCode(
+      email: 'ada@example.test',
+      code: '123456',
+    );
+
+    await repository.resetPassword(
+      email: 'ada@example.test',
+      resetToken: resetToken,
+      password: 'a-new-secret',
+      passwordConfirmation: 'a-new-secret',
+    );
+
+    expect(requests[0].url.path, '/api/v1/auth/forgot-password');
+
+    expect(jsonDecode(requests[0].body), {'email': 'ada@example.test'});
+
+    expect(requests[1].url.path, '/api/v1/auth/password/verify-code');
+
+    expect(jsonDecode(requests[1].body), {
+      'email': 'ada@example.test',
+      'code': '123456',
+    });
+
+    expect(requests[2].url.path, '/api/v1/auth/reset-password');
+
+    expect(jsonDecode(requests[2].body), {
+      'email': 'ada@example.test',
+      'reset_token': 'one-time-reset-grant',
+      'password': 'a-new-secret',
+      'password_confirmation': 'a-new-secret',
+    });
+  });
 
   test('invitation preview and acceptance use the backend routes', () async {
     final _MemoryTokenStorage storage = _MemoryTokenStorage()
