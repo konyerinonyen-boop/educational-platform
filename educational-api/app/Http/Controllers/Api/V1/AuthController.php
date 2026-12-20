@@ -22,6 +22,7 @@ use Illuminate\Auth\Events\Verified;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class AuthController extends Controller
 {
@@ -36,9 +37,7 @@ class AuthController extends Controller
      */
     public function register(RegisterRequest $request): JsonResponse
     {
-        $user = $this->authentication->register(
-            $request->validated()
-        );
+        $user = $this->authentication->register($request->validated());
 
         return $this->jsonResponse(
             true,
@@ -61,7 +60,7 @@ class AuthController extends Controller
         try {
             $user = $this->authentication->authenticate(
                 $attributes['email'],
-                $attributes['password']
+                $attributes['password'],
             );
         } catch (InvalidCredentialsException $exception) {
             return $this->jsonResponse(
@@ -79,9 +78,7 @@ class AuthController extends Controller
             );
         }
 
-        $token = $this->authentication
-            ->issueToken($user)
-            ->plainTextToken;
+        $token = $this->authentication->issueToken($user)->plainTextToken;
 
         return $this->jsonResponse(
             true,
@@ -98,26 +95,41 @@ class AuthController extends Controller
      */
     public function google(GoogleLoginRequest $request): JsonResponse
     {
-        $result = $this->googleAuthentication->signIn(
-            $request->validated('id_token')
-        );
+        try {
+            $result = $this->googleAuthentication->signIn(
+                $request->validated('id_token'),
+            );
+        } catch (ConflictHttpException $exception) {
+            return $this->jsonResponse(
+                false,
+                $exception->getMessage(),
+                null,
+                409,
+            );
+        } catch (InactiveAccountException $exception) {
+            return $this->jsonResponse(
+                false,
+                $exception->getMessage(),
+                null,
+                403,
+            );
+        }
 
+        // Null means that Google token verification failed.
         if ($result === null) {
             return $this->jsonResponse(
                 false,
-                'Google sign-in failed. The token may be invalid or the account may already exist.',
+                'Google sign-in failed. The supplied Google identity token could not be verified.',
                 null,
                 401,
             );
         }
 
         $user = $this->authentication->getAuthenticatedUser(
-            $result['user']
+            $result['user'],
         );
 
-        $token = $this->authentication
-            ->issueToken($user)
-            ->plainTextToken;
+        $token = $this->authentication->issueToken($user)->plainTextToken;
 
         return $this->jsonResponse(
             true,
@@ -139,22 +151,38 @@ class AuthController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $result = $this->googleAuthentication->link(
-            $user,
-            $request->validated('id_token')
-        );
+        try {
+            $result = $this->googleAuthentication->link(
+                $user,
+                $request->validated('id_token'),
+            );
+        } catch (ConflictHttpException $exception) {
+            return $this->jsonResponse(
+                false,
+                $exception->getMessage(),
+                null,
+                409,
+            );
+        } catch (InactiveAccountException $exception) {
+            return $this->jsonResponse(
+                false,
+                $exception->getMessage(),
+                null,
+                403,
+            );
+        }
 
         if ($result === null) {
             return $this->jsonResponse(
                 false,
-                'Google account linking failed. The token may be invalid or the Google account may already be linked.',
+                'Google account linking failed because the supplied identity token could not be verified.',
                 null,
                 401,
             );
         }
 
         $user = $this->authentication->getAuthenticatedUser(
-            $result['user']
+            $result['user'],
         );
 
         return $this->jsonResponse(
@@ -180,7 +208,7 @@ class AuthController extends Controller
         try {
             $user = $this->authentication->completeOnboarding(
                 $user,
-                $request->validated()
+                $request->validated(),
             );
         } catch (InactiveAccountException $exception) {
             return $this->jsonResponse(
@@ -210,15 +238,12 @@ class AuthController extends Controller
 
     /**
      * Request a six-digit password-reset code.
-     *
-     * The response is deliberately identical for registered and
-     * unregistered email addresses.
      */
     public function forgotPassword(
         ForgotPasswordRequest $request
     ): JsonResponse {
         $this->emailOtp->requestPasswordResetCode(
-            $request->validated('email')
+            $request->validated('email'),
         );
 
         return $this->jsonResponse(
@@ -231,9 +256,6 @@ class AuthController extends Controller
 
     /**
      * Verify the six-digit password-reset code.
-     *
-     * A successful verification returns a short-lived reset token.
-     * The token is required to set a new password.
      */
     public function verifyPasswordResetCode(
         VerifyPasswordResetOtpRequest $request
@@ -284,9 +306,6 @@ class AuthController extends Controller
 
     /**
      * Verify email using a six-digit OTP.
-     *
-     * This endpoint is public because a newly registered user
-     * does not yet have an authenticated API session.
      */
     public function verifyEmailCode(
         VerifyEmailOtpRequest $request
@@ -305,7 +324,7 @@ class AuthController extends Controller
 
         $this->emailOtp->verifyEmailCode(
             $user,
-            $data['code']
+            $data['code'],
         );
 
         $user = $this->authentication->getAuthenticatedUser($user);
@@ -326,15 +345,12 @@ class AuthController extends Controller
     public function resendVerificationCode(
         ForgotPasswordRequest $request
     ): JsonResponse {
-        $email = mb_strtolower(
-            trim($request->validated('email'))
-        );
+        $email = mb_strtolower(trim($request->validated('email')));
 
         $user = User::query()
             ->where('email', $email)
             ->first();
 
-        // Do not disclose whether an email address belongs to an account.
         if ($user !== null && ! $user->hasVerifiedEmail()) {
             $this->emailOtp->resendVerificationCode($user);
         }
@@ -383,7 +399,7 @@ class AuthController extends Controller
 
         if (! hash_equals(
             sha1($user->getEmailForVerification()),
-            $hash
+            $hash,
         )) {
             abort(403);
         }

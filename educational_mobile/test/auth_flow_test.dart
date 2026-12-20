@@ -1,6 +1,8 @@
+
 import 'package:educational_mobile/features/auth/data/models/auth_user.dart';
 import 'package:educational_mobile/features/auth/data/repositories/authentication_repository.dart';
 import 'package:educational_mobile/features/auth/state/auth_controller.dart';
+import 'package:educational_mobile/features/auth/state/auth_state.dart';
 import 'package:educational_mobile/core/network/api_exception.dart';
 import 'package:educational_mobile/main.dart';
 import 'package:flutter/foundation.dart';
@@ -66,7 +68,8 @@ void main() {
       _FakeAuthenticationRepository(
         loginError: const ApiException(
           statusCode: 401,
-          message: 'Your sign-in details are incorrect or your session has expired. Please sign in again.',
+          message:
+              'Your sign-in details are incorrect or your session has expired. Please sign in again.',
         ),
       ),
     );
@@ -191,7 +194,8 @@ void main() {
         _FakeAuthenticationRepository(
           loginError: const ApiException(
             statusCode: 401,
-            message: 'Your sign-in details are incorrect or your session has expired. Please sign in again.',
+            message:
+                'Your sign-in details are incorrect or your session has expired. Please sign in again.',
           ),
         );
 

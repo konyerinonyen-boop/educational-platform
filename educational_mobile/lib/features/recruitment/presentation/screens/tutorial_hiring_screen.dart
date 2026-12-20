@@ -23,9 +23,12 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+
     final AuthUser? user = AuthScope.of(context).state.user;
+
     if (_tutorialId == null && user?.ownedTutorials.isNotEmpty == true) {
       _tutorialId = user!.ownedTutorials.first.id;
+
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _tutorialId != null) {
           RecruitmentScope.of(context).loadCentreJobs(_tutorialId!);
@@ -37,6 +40,7 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
   @override
   Widget build(BuildContext context) {
     final AuthUser? user = AuthScope.of(context).state.user;
+
     if (user == null || !user.roles.contains('tutorial_owner')) {
       return const Scaffold(
         body: AppErrorState(
@@ -45,6 +49,7 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
         ),
       );
     }
+
     if (user.ownedTutorials.isEmpty) {
       return const Scaffold(
         body: AppEmptyState(
@@ -56,6 +61,7 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
     }
 
     final RecruitmentController? controller = RecruitmentScope.maybeOf(context);
+
     if (controller == null) {
       return const Scaffold(
         body: AppErrorState(
@@ -70,6 +76,7 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
       builder: (context, _) {
         final state = controller.state;
         final int tutorialId = _tutorialId ?? user.ownedTutorials.first.id;
+
         final JobVacancy? selectedJob = state.centreJobs
             .where((job) => job.id == _selectedJobId)
             .firstOrNull;
@@ -125,10 +132,12 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
                         if (id == null || id == _tutorialId) {
                           return;
                         }
+
                         setState(() {
                           _tutorialId = id;
                           _selectedJobId = null;
                         });
+
                         controller.loadCentreJobs(id);
                       },
                     ),
@@ -172,9 +181,11 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
     int tutorialId,
   ) {
     final state = controller.state;
+
     if (state.isLoadingCentreJobs && state.centreJobs.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
+
     if (state.centreJobs.isEmpty) {
       return AppEmptyState(
         title: 'No vacancies yet',
@@ -195,6 +206,7 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {
         final JobVacancy job = state.centreJobs[index];
+
         return AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -271,6 +283,7 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
     JobVacancy? selectedJob,
   ) {
     final state = controller.state;
+
     if (selectedJob == null) {
       return const AppEmptyState(
         title: 'Choose a vacancy',
@@ -278,9 +291,11 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
         icon: Icons.assignment_outlined,
       );
     }
+
     if (state.isLoadingApplicants && state.applicants.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
+
     if (state.applicants.isEmpty) {
       return const AppEmptyState(
         title: 'No applications yet',
@@ -295,6 +310,7 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {
         final JobApplication application = state.applicants[index];
+
         return AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -374,14 +390,18 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
     int applicationId,
   ) async {
     final file = await controller.downloadApplicationCv(applicationId);
+
     if (file == null || !context.mounted) {
       final String? message = controller.state.errorMessage;
+
       if (context.mounted && message != null) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(message)));
       }
+
       return;
     }
+
     try {
       await FilePicker.saveFile(
         fileName: file.fileName,
@@ -403,239 +423,36 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
     int tutorialId, {
     JobVacancy? job,
   }) async {
-    final formKey = GlobalKey<FormState>();
-    final title = TextEditingController(text: job?.title);
-    final description = TextEditingController(text: job?.description);
-    final location = TextEditingController(text: job?.location);
-    final qualifications = TextEditingController(
-      text: job?.qualifications.join('\n'),
-    );
-    final responsibilities = TextEditingController(text: job?.responsibilities);
-    final salaryMin = TextEditingController(text: job?.salaryMin?.toString());
-    final salaryMax = TextEditingController(text: job?.salaryMax?.toString());
-    String employmentType = job?.employmentType ?? 'full_time';
-    String workArrangement = job?.workArrangement ?? 'onsite';
-    String status = job?.status ?? 'published';
+    // The dialog now owns its controllers. They are disposed by the
+    // dialog's State.dispose(), after its closing animation completes.
+    final Map<String, dynamic>? attributes =
+        await showDialog<Map<String, dynamic>>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => _VacancyFormDialog(job: job),
+        );
 
-    final Map<String, dynamic>?
-    attributes = await showDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(job == null ? 'Create vacancy' : 'Edit vacancy'),
-          content: SizedBox(
-            width: 520,
-            child: SingleChildScrollView(
-              child: Form(
-                key: formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextFormField(
-                      controller: title,
-                      decoration: const InputDecoration(labelText: 'Job title'),
-                      validator: _requiredField,
-                    ),
-                    TextFormField(
-                      controller: description,
-                      minLines: 3,
-                      maxLines: 5,
-                      decoration: const InputDecoration(
-                        labelText: 'Description',
-                        alignLabelWithHint: true,
-                      ),
-                      validator: _requiredField,
-                    ),
-                    TextFormField(
-                      controller: location,
-                      decoration: const InputDecoration(labelText: 'Location'),
-                    ),
-                    DropdownButtonFormField<String>(
-                      initialValue: employmentType,
-                      decoration: const InputDecoration(
-                        labelText: 'Employment type',
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'full_time',
-                          child: Text('Full time'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'part_time',
-                          child: Text('Part time'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'contract',
-                          child: Text('Contract'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'internship',
-                          child: Text('Internship'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'temporary',
-                          child: Text('Temporary'),
-                        ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          setDialogState(() => employmentType = value);
-                        }
-                      },
-                    ),
-                    DropdownButtonFormField<String>(
-                      initialValue: workArrangement,
-                      decoration: const InputDecoration(
-                        labelText: 'Work arrangement',
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'onsite',
-                          child: Text('On-site'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'hybrid',
-                          child: Text('Hybrid'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'remote',
-                          child: Text('Remote'),
-                        ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          setDialogState(() => workArrangement = value);
-                        }
-                      },
-                    ),
-                    TextFormField(
-                      controller: qualifications,
-                      minLines: 2,
-                      maxLines: 4,
-                      decoration: const InputDecoration(
-                        labelText: 'Required qualifications',
-                        hintText: 'One item per line',
-                      ),
-                    ),
-                    TextFormField(
-                      controller: responsibilities,
-                      minLines: 2,
-                      maxLines: 4,
-                      decoration: const InputDecoration(
-                        labelText: 'Responsibilities',
-                        alignLabelWithHint: true,
-                      ),
-                    ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            controller: salaryMin,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Minimum salary (NGN)',
-                            ),
-                            validator: _optionalInteger,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: TextFormField(
-                            controller: salaryMax,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Maximum salary (NGN)',
-                            ),
-                            validator: _optionalInteger,
-                          ),
-                        ),
-                      ],
-                    ),
-                    DropdownButtonFormField<String>(
-                      initialValue: status,
-                      decoration: const InputDecoration(
-                        labelText: 'Vacancy status',
-                      ),
-                      items: const [
-                        DropdownMenuItem(value: 'draft', child: Text('Draft')),
-                        DropdownMenuItem(
-                          value: 'published',
-                          child: Text('Published'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'paused',
-                          child: Text('Paused'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'closed',
-                          child: Text('Closed'),
-                        ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          setDialogState(() => status = value);
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (!formKey.currentState!.validate()) {
-                  return;
-                }
-                Navigator.pop(dialogContext, {
-                  'title': title.text.trim(),
-                  'description': description.text.trim(),
-                  'location': _nullableText(location.text),
-                  'employment_type': employmentType,
-                  'work_arrangement': workArrangement,
-                  'required_qualifications': qualifications.text
-                      .split(RegExp(r'[\n,]'))
-                      .map((item) => item.trim())
-                      .where((item) => item.isNotEmpty)
-                      .toList(growable: false),
-                  'responsibilities': _nullableText(responsibilities.text),
-                  'salary_min': int.tryParse(salaryMin.text.trim()),
-                  'salary_max': int.tryParse(salaryMax.text.trim()),
-                  'currency': 'NGN',
-                  'status': status,
-                });
-              },
-              child: Text(job == null ? 'Create' : 'Save'),
-            ),
-          ],
-        ),
-      ),
-    );
-    title.dispose();
-    description.dispose();
-    location.dispose();
-    qualifications.dispose();
-    responsibilities.dispose();
-    salaryMin.dispose();
-    salaryMax.dispose();
-
-    if (attributes == null) {
+    if (attributes == null || !mounted || !context.mounted) {
       return;
     }
+
     final JobVacancy? result = job == null
         ? await controller.createJob(tutorialId, attributes)
         : await controller.updateJob(tutorialId, job.id, attributes);
-    if (result != null && context.mounted) {
+
+    if (result != null && mounted && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(job == null ? 'Vacancy created.' : 'Vacancy updated.'),
         ),
       );
+    } else if (result == null && mounted && context.mounted) {
+      final String? message = controller.state.errorMessage;
+
+      if (message != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+      }
     }
   }
 
@@ -648,6 +465,7 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
     String action,
   ) async {
     final Map<String, dynamic> attributes = {'action': action};
+
     if (action == 'reject') {
       final bool confirmed =
           await showDialog<bool>(
@@ -670,21 +488,27 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
             ),
           ) ??
           false;
+
       if (!confirmed || !mounted || !context.mounted) {
         return;
       }
     }
+
     if (action == 'offer') {
       final int? salary = await _askForSalary(context);
+
       if (salary == null || !mounted || !context.mounted) {
         return;
       }
+
       attributes['offer_salary'] = salary;
     } else if (action == 'interview') {
       final DateTime? scheduledAt = await _askForInterviewTime(context);
+
       if (scheduledAt == null || !mounted || !context.mounted) {
         return;
       }
+
       attributes['scheduled_at'] = scheduledAt.toUtc().toIso8601String();
       attributes['interview_mode'] = 'online';
     } else if (action == 'hire') {
@@ -696,64 +520,79 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
       application.id,
       attributes,
     );
-    if (updated != null) {
+
+    if (updated != null && mounted && context.mounted) {
       await controller.loadApplicants(tutorialId, job.id);
     }
   }
 
   Future<int?> _askForSalary(BuildContext context) async {
     final TextEditingController salary = TextEditingController();
-    final int? result = await showDialog<int>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Offer salary'),
-        content: TextField(
-          controller: salary,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
-            labelText: 'Amount in NGN',
-            prefixText: '₦ ',
+
+    try {
+      return await showDialog<int>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Offer salary'),
+          content: TextField(
+            controller: salary,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'Amount in NGN',
+              prefixText: '₦ ',
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final int? amount = int.tryParse(salary.text.trim());
+
+                if (amount != null && amount >= 0) {
+                  Navigator.pop(dialogContext, amount);
+                }
+              },
+              child: const Text('Continue'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final int? amount = int.tryParse(salary.text.trim());
-              if (amount != null && amount >= 0) {
-                Navigator.pop(dialogContext, amount);
-              }
-            },
-            child: const Text('Continue'),
-          ),
-        ],
-      ),
-    );
-    salary.dispose();
-    return result;
+      );
+    } finally {
+      // The dialog's TextField may still be mounted during the
+      // reverse transition, so disposal is handled separately below.
+      // This controller is only used by this dialog.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        salary.dispose();
+      });
+    }
   }
 
   Future<DateTime?> _askForInterviewTime(BuildContext context) async {
     final DateTime now = DateTime.now();
+
     final DateTime? date = await showDatePicker(
       context: context,
       initialDate: now.add(const Duration(days: 1)),
       firstDate: now,
       lastDate: now.add(const Duration(days: 365)),
     );
+
     if (date == null || !mounted || !context.mounted) {
       return null;
     }
+
     final TimeOfDay? time = await showTimePicker(
       context: context,
       initialTime: const TimeOfDay(hour: 10, minute: 0),
     );
+
     if (time == null || !mounted || !context.mounted) {
       return null;
     }
+
     return DateTime(date.year, date.month, date.day, time.hour, time.minute);
   }
 
@@ -763,19 +602,6 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
     'offered' => ['hire'],
     _ => const [],
   };
-
-  static String? _requiredField(String? value) =>
-      value == null || value.trim().isEmpty ? 'This field is required.' : null;
-
-  static String? _optionalInteger(String? value) {
-    if (value == null || value.trim().isEmpty || int.tryParse(value) != null) {
-      return null;
-    }
-    return 'Enter a whole number.';
-  }
-
-  static String? _nullableText(String value) =>
-      value.trim().isEmpty ? null : value.trim();
 
   static String _label(String value) => value
       .split('_')
@@ -799,4 +625,287 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
     'rejected' || 'withdrawn' => AppStatusTone.error,
     _ => AppStatusTone.warning,
   };
+}
+
+/// Owns all form controllers for creating and editing vacancies.
+///
+/// Flutter disposes this State only after the dialog has been removed
+/// from the widget tree, preventing the controller lifecycle assertion.
+class _VacancyFormDialog extends StatefulWidget {
+  const _VacancyFormDialog({this.job});
+
+  final JobVacancy? job;
+
+  @override
+  State<_VacancyFormDialog> createState() => _VacancyFormDialogState();
+}
+
+class _VacancyFormDialogState extends State<_VacancyFormDialog> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+
+  late final TextEditingController _titleController;
+  late final TextEditingController _descriptionController;
+  late final TextEditingController _locationController;
+  late final TextEditingController _qualificationsController;
+  late final TextEditingController _responsibilitiesController;
+  late final TextEditingController _salaryMinController;
+  late final TextEditingController _salaryMaxController;
+
+  late String _employmentType;
+  late String _workArrangement;
+  late String _status;
+
+  bool _isReturning = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    final JobVacancy? job = widget.job;
+
+    _titleController = TextEditingController(text: job?.title ?? '');
+    _descriptionController = TextEditingController(
+      text: job?.description ?? '',
+    );
+    _locationController = TextEditingController(text: job?.location ?? '');
+    _qualificationsController = TextEditingController(
+      text: job?.qualifications.join('\n') ?? '',
+    );
+    _responsibilitiesController = TextEditingController(
+      text: job?.responsibilities ?? '',
+    );
+    _salaryMinController = TextEditingController(
+      text: job?.salaryMin?.toString() ?? '',
+    );
+    _salaryMaxController = TextEditingController(
+      text: job?.salaryMax?.toString() ?? '',
+    );
+
+    _employmentType = job?.employmentType ?? 'full_time';
+    _workArrangement = job?.workArrangement ?? 'onsite';
+    _status = job?.status ?? 'published';
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _descriptionController.dispose();
+    _locationController.dispose();
+    _qualificationsController.dispose();
+    _responsibilitiesController.dispose();
+    _salaryMinController.dispose();
+    _salaryMaxController.dispose();
+
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_isReturning) {
+      return;
+    }
+
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
+    setState(() => _isReturning = true);
+
+    Navigator.of(context).pop<Map<String, dynamic>>({
+      'title': _titleController.text.trim(),
+      'description': _descriptionController.text.trim(),
+      'location': _nullableText(_locationController.text),
+      'employment_type': _employmentType,
+      'work_arrangement': _workArrangement,
+      'required_qualifications': _qualificationsController.text
+          .split(RegExp(r'[\n,]'))
+          .map((item) => item.trim())
+          .where((item) => item.isNotEmpty)
+          .toList(growable: false),
+      'responsibilities': _nullableText(_responsibilitiesController.text),
+      'salary_min': int.tryParse(_salaryMinController.text.trim()),
+      'salary_max': int.tryParse(_salaryMaxController.text.trim()),
+      'currency': 'NGN',
+      'status': _status,
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isEditing = widget.job != null;
+
+    return AlertDialog(
+      title: Text(isEditing ? 'Edit vacancy' : 'Create vacancy'),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: _titleController,
+                  decoration: const InputDecoration(labelText: 'Job title'),
+                  validator: _requiredField,
+                  textCapitalization: TextCapitalization.sentences,
+                ),
+                TextFormField(
+                  controller: _descriptionController,
+                  minLines: 3,
+                  maxLines: 5,
+                  decoration: const InputDecoration(
+                    labelText: 'Description',
+                    alignLabelWithHint: true,
+                  ),
+                  validator: _requiredField,
+                ),
+                TextFormField(
+                  controller: _locationController,
+                  decoration: const InputDecoration(labelText: 'Location'),
+                ),
+                DropdownButtonFormField<String>(
+                  initialValue: _employmentType,
+                  decoration: const InputDecoration(
+                    labelText: 'Employment type',
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'full_time',
+                      child: Text('Full time'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'part_time',
+                      child: Text('Part time'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'contract',
+                      child: Text('Contract'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'internship',
+                      child: Text('Internship'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'temporary',
+                      child: Text('Temporary'),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() => _employmentType = value);
+                    }
+                  },
+                ),
+                DropdownButtonFormField<String>(
+                  initialValue: _workArrangement,
+                  decoration: const InputDecoration(
+                    labelText: 'Work arrangement',
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'onsite', child: Text('On-site')),
+                    DropdownMenuItem(value: 'hybrid', child: Text('Hybrid')),
+                    DropdownMenuItem(value: 'remote', child: Text('Remote')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() => _workArrangement = value);
+                    }
+                  },
+                ),
+                TextFormField(
+                  controller: _qualificationsController,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'Required qualifications',
+                    hintText: 'One item per line',
+                  ),
+                ),
+                TextFormField(
+                  controller: _responsibilitiesController,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'Responsibilities',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _salaryMinController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Minimum salary (NGN)',
+                        ),
+                        validator: _optionalInteger,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _salaryMaxController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Maximum salary (NGN)',
+                        ),
+                        validator: _optionalInteger,
+                      ),
+                    ),
+                  ],
+                ),
+                DropdownButtonFormField<String>(
+                  initialValue: _status,
+                  decoration: const InputDecoration(
+                    labelText: 'Vacancy status',
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'draft', child: Text('Draft')),
+                    DropdownMenuItem(
+                      value: 'published',
+                      child: Text('Published'),
+                    ),
+                    DropdownMenuItem(value: 'paused', child: Text('Paused')),
+                    DropdownMenuItem(value: 'closed', child: Text('Closed')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() => _status = value);
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isReturning ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _isReturning ? null : _submit,
+          child: Text(isEditing ? 'Save' : 'Create'),
+        ),
+      ],
+    );
+  }
+
+  static String? _requiredField(String? value) =>
+      value == null || value.trim().isEmpty ? 'This field is required.' : null;
+
+  static String? _optionalInteger(String? value) {
+    if (value == null ||
+        value.trim().isEmpty ||
+        int.tryParse(value.trim()) != null) {
+      return null;
+    }
+
+    return 'Enter a whole number.';
+  }
+
+  static String? _nullableText(String value) =>
+      value.trim().isEmpty ? null : value.trim();
 }

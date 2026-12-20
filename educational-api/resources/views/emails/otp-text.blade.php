@@ -1,11 +1,26 @@
-AXORA
 
-{{ $message }}
+@php
+    $name = $name ?? 'there';
+    $code = $code ?? '';
+    $isVerification = $isVerification ?? false;
+@endphp
 
-Your verification code: {{ $code }}
+Hello {{ $name }},
 
-This code expires in ten minutes and can only be used once.
+@if ($isVerification)
+Your AXORA email verification code is:
+@else
+Your AXORA password reset code is:
+@endif
 
-If you did not request this code, you can ignore this email. Your account will remain secure.
+{{ $code }}
 
-This is an automated security email from AXORA. Please do not reply.
+This code expires in 10 minutes.
+
+For your security:
+- Do not share this code with anyone.
+- AXORA staff will never ask you for this code.
+- If you did not request this code, you can ignore this email.
+
+Regards,
+The AXORA Team
