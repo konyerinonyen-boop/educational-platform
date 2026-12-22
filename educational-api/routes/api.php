@@ -178,6 +178,9 @@ Route::prefix('v1')->group(function () {
         Route::patch('/tutorials/{tutorial}/jobs/{job}', [RecruitmentController::class, 'updateJob'])
             ->whereNumber('job');
 
+        Route::delete('/tutorials/{tutorial}/jobs/{job}', [RecruitmentController::class, 'destroyJob'])
+            ->whereNumber('job');
+
         Route::get('/tutorials/{tutorial}/jobs/{job}/applications', [RecruitmentController::class, 'applications'])
             ->whereNumber('job');
 
@@ -202,6 +205,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/tutorials/{tutorial}', [TutorialController::class, 'show']);
 
         Route::patch('/tutorials/{tutorial}', [TutorialController::class, 'update']);
+
+        Route::delete('/tutorials/{tutorial}', [TutorialController::class, 'destroy']);
 
         /*
         |--------------------------------------------------------------------------

@@ -260,6 +260,32 @@ class RecruitmentController extends ChangeNotifier {
     }
   }
 
+  Future<bool> deleteJob(int tutorialId, int jobId) async {
+    if (_state.isSubmitting) {
+      return false;
+    }
+
+    _update(_state.copyWith(isSubmitting: true, clearError: true));
+    try {
+      await _repository.deleteJob(tutorialId, jobId);
+      _update(
+        _state.copyWith(
+          centreJobs: _state.centreJobs
+              .where((job) => job.id != jobId)
+              .toList(growable: false),
+          applicants: const [],
+          isSubmitting: false,
+          clearError: true,
+        ),
+      );
+      return true;
+    } on Object catch (error) {
+      await _handleFailure(error);
+      _update(_state.copyWith(isSubmitting: false));
+      return false;
+    }
+  }
+
   Future<JobApplication?> actOnApplication(
     int tutorialId,
     int applicationId,

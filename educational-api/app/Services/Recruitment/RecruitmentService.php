@@ -145,6 +145,18 @@ class RecruitmentService
         return $this->recruitment->saveJob($job, $attributes);
     }
 
+    public function deleteJob(User $actor, Tutorial $tutorial, int $jobId): void
+    {
+        $this->assertCanManageRecruitment($actor, $tutorial);
+
+        $job = $this->recruitment->findJobForCentre($tutorial, $jobId);
+        if ($job === null) {
+            throw new \Illuminate\Database\Eloquent\ModelNotFoundException();
+        }
+
+        $this->recruitment->deleteJob($job);
+    }
+
     /** @param array<string, mixed> $filters */
     public function centreJobs(User $actor, Tutorial $tutorial, array $filters): LengthAwarePaginator
     {

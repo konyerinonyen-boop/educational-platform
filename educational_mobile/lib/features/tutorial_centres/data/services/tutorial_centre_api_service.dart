@@ -63,6 +63,16 @@ class TutorialCentreApiService {
     return TutorialCentre.fromJson(_map(_data(payload)['tutorial']));
   }
 
+  Future<void> delete({
+    required String bearerToken,
+    required int tutorialId,
+  }) async {
+    await _client.delete(
+      '/api/v1/tutorials/$tutorialId',
+      bearerToken: bearerToken,
+    );
+  }
+
   Future<TutorialMembership> join({
     required String bearerToken,
     required int tutorialId,

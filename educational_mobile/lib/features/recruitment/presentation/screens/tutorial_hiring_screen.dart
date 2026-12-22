@@ -266,6 +266,20 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
                           ),
                     icon: const Icon(Icons.edit_outlined),
                     label: const Text('Edit'),
+                  ),                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.error,
+                    ),
+                    onPressed: state.isSubmitting
+                        ? null
+                        : () => _deleteVacancy(
+                            context,
+                            controller,
+                            tutorialId,
+                            job,
+                          ),
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Delete'),
                   ),
                 ],
               ),
@@ -453,6 +467,60 @@ class _TutorialHiringScreenState extends State<TutorialHiringScreen> {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(message)));
       }
+    }
+  }
+
+  Future<void> _deleteVacancy(
+    BuildContext context,
+    RecruitmentController controller,
+    int tutorialId,
+    JobVacancy job,
+  ) async {
+    final bool confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Delete vacancy?'),
+            content: Text(
+              'â€œ${job.title}â€ will be removed from active vacancies. '
+              'Existing applications and recruitment history will be retained.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.error,
+                ),
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Delete vacancy'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+
+    if (!confirmed || !mounted || !context.mounted) {
+      return;
+    }
+
+    final bool deleted = await controller.deleteJob(tutorialId, job.id);
+    if (!mounted || !context.mounted) {
+      return;
+    }
+
+    if (deleted) {
+      if (_selectedJobId == job.id) {
+        setState(() => _selectedJobId = null);
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vacancy deleted.')),
+      );
+    } else if (controller.state.errorMessage case final message?) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
     }
   }
 
@@ -708,6 +776,17 @@ class _VacancyFormDialogState extends State<_VacancyFormDialog> {
       return;
     }
 
+    final int? minimum = int.tryParse(_salaryMinController.text.trim());
+    final int? maximum = int.tryParse(_salaryMaxController.text.trim());
+    if (minimum != null && maximum != null && maximum < minimum) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Maximum salary cannot be lower than minimum salary.'),
+        ),
+      );
+      return;
+    }
+
     setState(() => _isReturning = true);
 
     Navigator.of(context).pop<Map<String, dynamic>>({
@@ -734,15 +813,51 @@ class _VacancyFormDialogState extends State<_VacancyFormDialog> {
     final bool isEditing = widget.job != null;
 
     return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.lg,
+      ),
+      titlePadding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.sm,
+      ),
+      contentPadding: EdgeInsets.zero,
+      actionsPadding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.lg,
+        AppSpacing.lg,
+      ),
       title: Text(isEditing ? 'Edit vacancy' : 'Create vacancy'),
       content: SizedBox(
         width: 520,
-        child: SingleChildScrollView(
-          child: Form(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.70,
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.sm,
+              AppSpacing.lg,
+              AppSpacing.md,
+            ),
+            child: Form(
             key: _formKey,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
+              spacing: AppSpacing.md,
               children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Role details',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
                 TextFormField(
                   controller: _titleController,
                   decoration: const InputDecoration(labelText: 'Job title'),
@@ -812,6 +927,13 @@ class _VacancyFormDialogState extends State<_VacancyFormDialog> {
                     }
                   },
                 ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Requirements and responsibilities',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
                 TextFormField(
                   controller: _qualificationsController,
                   minLines: 2,
@@ -828,6 +950,13 @@ class _VacancyFormDialogState extends State<_VacancyFormDialog> {
                   decoration: const InputDecoration(
                     labelText: 'Responsibilities',
                     alignLabelWithHint: true,
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Compensation and publishing',
+                    style: Theme.of(context).textTheme.titleSmall,
                   ),
                 ),
                 Row(

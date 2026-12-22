@@ -153,6 +153,13 @@ class RecruitmentController extends Controller
         ]);
     }
 
+    public function destroyJob(Request $request, Tutorial $tutorial, int $job): JsonResponse
+    {
+        $this->recruitment->deleteJob($request->user(), $tutorial, $job);
+
+        return $this->response('Vacancy deleted successfully. Applications and recruitment history have been retained.', []);
+    }
+
     public function centreJobs(Request $request, Tutorial $tutorial): JsonResponse
     {
         $page = $this->recruitment->centreJobs($request->user(), $tutorial, $request->only(['status', 'per_page']));

@@ -41,6 +41,7 @@ abstract interface class RecruitmentRepository {
     int jobId,
     Map<String, dynamic> attributes,
   );
+  Future<void> deleteJob(int tutorialId, int jobId);
 
   Future<PaginatedResult<JobApplication>> applicants(
     int tutorialId,
@@ -153,6 +154,15 @@ class ApiRecruitmentRepository implements RecruitmentRepository {
       tutorialId: tutorialId,
       jobId: jobId,
       attributes: attributes,
+    );
+  }
+
+  @override
+  Future<void> deleteJob(int tutorialId, int jobId) async {
+    await _api.deleteJob(
+      bearerToken: await _requiredToken(),
+      tutorialId: tutorialId,
+      jobId: jobId,
     );
   }
 

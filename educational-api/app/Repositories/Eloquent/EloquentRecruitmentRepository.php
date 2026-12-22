@@ -90,6 +90,12 @@ class EloquentRecruitmentRepository implements RecruitmentRepositoryInterface
         return $job->refresh()->load(['tutorial:id,name,slug', 'profession:id,name,category']);
     }
 
+    public function deleteJob(JobVacancy $job): void
+    {
+        // JobVacancy uses SoftDeletes, so application history remains intact.
+        $job->delete();
+    }
+
     public function paginateCentreJobs(Tutorial $tutorial, array $filters): LengthAwarePaginator
     {
         return JobVacancy::query()

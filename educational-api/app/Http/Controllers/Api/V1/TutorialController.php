@@ -63,6 +63,17 @@ class TutorialController extends Controller
         ]);
     }
 
+    public function destroy(Request $request, Tutorial $tutorial): JsonResponse
+    {
+        $this->tutorials->delete($request->user(), $tutorial);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Tutorial centre deleted successfully. Historical records have been retained.',
+            'data' => [],
+        ]);
+    }
+
     public function join(Request $request, Tutorial $tutorial): JsonResponse
     {
         $membership = $this->tutorials->requestToJoin($request->user(), $tutorial);

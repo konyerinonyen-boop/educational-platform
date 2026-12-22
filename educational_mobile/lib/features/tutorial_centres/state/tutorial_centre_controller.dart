@@ -117,6 +117,30 @@ class TutorialCentreController extends ChangeNotifier {
     }
   }
 
+  Future<bool> deleteCentre(int tutorialId) async {
+    if (_state.isSubmitting) {
+      return false;
+    }
+
+    _beginSubmission();
+    try {
+      await _repository.delete(tutorialId);
+      await refreshAuthenticatedUser?.call();
+      _update(
+        _state.copyWith(
+          isSubmitting: false,
+          clearDetail: true,
+          clearError: true,
+        ),
+      );
+      return true;
+    } on Object catch (error) {
+      await _handleFailure(error);
+      _update(_state.copyWith(isSubmitting: false));
+      return false;
+    }
+  }
+
   Future<TutorialMembership?> joinCentre(int tutorialId) async {
     if (_state.isSubmitting) {
       return null;

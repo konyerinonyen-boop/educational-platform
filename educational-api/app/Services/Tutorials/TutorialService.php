@@ -69,6 +69,21 @@ class TutorialService
         return $this->tutorials->update($tutorial, $attributes);
     }
 
+    public function delete(User $owner, Tutorial $tutorial): void
+    {
+        $this->ensureOwner($owner, $tutorial);
+
+        if ($tutorial->branches()->exists()) {
+            throw ValidationException::withMessages([
+                'tutorial' => 'Move or delete this centreâ€™s branches before deleting the parent centre.',
+            ]);
+        }
+
+        // Soft deletion preserves membership, subscription, payment, employment,
+        // and recruitment history while hiding the centre from active queries.
+        $this->tutorials->delete($tutorial);
+    }
+
     public function requestToJoin(User $student, Tutorial $tutorial): TutorialMembership
     {
         if (! $student->hasRole('student')) {

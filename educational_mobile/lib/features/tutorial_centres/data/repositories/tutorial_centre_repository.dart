@@ -16,6 +16,7 @@ abstract interface class TutorialCentreRepository {
     int tutorialId,
     Map<String, dynamic> attributes,
   );
+  Future<void> delete(int tutorialId);
 
   Future<TutorialMembership> join(int tutorialId);
 
@@ -67,6 +68,14 @@ class ApiTutorialCentreRepository implements TutorialCentreRepository {
       bearerToken: await _requiredToken(),
       tutorialId: tutorialId,
       attributes: attributes,
+    );
+  }
+
+  @override
+  Future<void> delete(int tutorialId) async {
+    await _api.delete(
+      bearerToken: await _requiredToken(),
+      tutorialId: tutorialId,
     );
   }
 

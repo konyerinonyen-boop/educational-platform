@@ -32,6 +32,8 @@ interface RecruitmentRepositoryInterface
 
     public function saveJob(JobVacancy $job, array $attributes): JobVacancy;
 
+    public function deleteJob(JobVacancy $job): void;
+
     public function paginateCentreJobs(Tutorial $tutorial, array $filters): LengthAwarePaginator;
 
     public function createApplication(JobVacancy $job, int $applicantId, array $attributes): JobApplication;

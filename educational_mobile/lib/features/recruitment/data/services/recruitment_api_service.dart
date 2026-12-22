@@ -87,6 +87,17 @@ class RecruitmentApiService {
     return JobVacancy.fromJson(_map(data['job']));
   }
 
+  Future<void> deleteJob({
+    required String bearerToken,
+    required int tutorialId,
+    required int jobId,
+  }) async {
+    await _client.delete(
+      '/api/v1/tutorials/$tutorialId/jobs/$jobId',
+      bearerToken: bearerToken,
+    );
+  }
+
   Future<PaginatedResult<JobVacancy>> centreJobs({
     required String bearerToken,
     required int tutorialId,
