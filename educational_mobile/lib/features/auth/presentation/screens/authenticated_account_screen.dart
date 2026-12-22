@@ -7,7 +7,8 @@ import '../../state/auth_controller.dart';
 import '../../state/auth_scope.dart';
 import '../../state/auth_state.dart';
 import '../widgets/google_identity_button.dart';
-import '../../../tutorial_centres/presentation/screens/tutorial_centres_screen.dart';
+import '../../../tutorial_centres/presentation/screens/tutorial_centres_screen.dart'
+    hide TutorialOwnerCentresScreen;
 import '../../../tutorial_centres/presentation/screens/tutorial_owner_centres_screen.dart';
 import '../../../recruitment/state/recruitment_controller.dart';
 import '../../../recruitment/state/recruitment_scope.dart';

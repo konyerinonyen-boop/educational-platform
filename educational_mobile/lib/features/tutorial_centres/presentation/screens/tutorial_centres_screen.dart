@@ -3,328 +3,211 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../auth/data/models/auth_user.dart';
 import '../../../auth/state/auth_scope.dart';
-import '../../../dashboard/presentation/dashboard_hero.dart';
+import '../../../auth/state/auth_state.dart';
 import '../../data/models/tutorial_centre.dart';
-import '../../state/tutorial_centre_controller.dart';
 import '../../state/tutorial_centre_scope.dart';
 import 'tutorial_centre_details_screen.dart';
-import 'tutorial_owner_centres_screen.dart';
+import 'tutorial_centre_form_screen.dart';
 
-class TutorialCentresScreen extends StatefulWidget {
-  const TutorialCentresScreen({super.key});
-
-  @override
-  State<TutorialCentresScreen> createState() => _TutorialCentresScreenState();
-}
-
-class _TutorialCentresScreenState extends State<TutorialCentresScreen> {
-  final TextEditingController _searchController = TextEditingController();
-  String _policyFilter = 'all';
-  String _search = '';
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        TutorialCentreScope.of(context).loadCentres();
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
+class TutorialOwnerCentresScreen extends StatelessWidget {
+  const TutorialOwnerCentresScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final TutorialCentreController controller = TutorialCentreScope.of(context);
     final AuthUser? user = AuthScope.of(context).state.user;
-    final bool isOwner = user?.roles.contains('tutorial_owner') ?? false;
-    final TutorialCentreController stateListener = controller;
 
-    return AnimatedBuilder(
-      animation: stateListener,
-      builder: (BuildContext context, Widget? child) {
-        final state = controller.state;
-        final List<TutorialCentre> centres = state.centres
-            .where((centre) {
-              final bool matchesQuery =
-                  _search.isEmpty ||
-                  centre.name.toLowerCase().contains(_search.toLowerCase()) ||
-                  (centre.address?.toLowerCase().contains(
-                        _search.toLowerCase(),
-                      ) ??
-                      false);
-              final bool matchesPolicy =
-                  _policyFilter == 'all' ||
-                  centre.joiningPolicy == _policyFilter;
-              return matchesQuery && matchesPolicy;
-            })
-            .toList(growable: false);
+    if (user == null || !user.roles.contains('tutorial_owner')) {
+      return const Scaffold(
+        body: AppErrorState(
+          title: 'Owner access required',
+          description: 'Only tutorial owners can manage centres.',
+        ),
+      );
+    }
 
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text('Tutorial centres'),
-            actions: [
-              if (isOwner)
-                IconButton(
-                  tooltip: 'Manage your centres',
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const TutorialOwnerCentresScreen(),
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Your tutorial centres'),
+      ),
+      floatingActionButton: TutorialCentreScope.maybeOf(context) == null
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _createCentre(context),
+              icon: const Icon(Icons.add),
+              label: const Text('Create centre'),
+            ),
+      body: user.ownedTutorials.isEmpty
+          ? AppEmptyState(
+              title: 'No centres yet',
+              description:
+                  'Create a tutorial centre to begin managing your learning community.',
+              icon: Icons.school_outlined,
+              action: TutorialCentreScope.maybeOf(context) == null
+                  ? null
+                  : AppButton(
+                      label: 'Create a centre',
+                      icon: Icons.add,
+                      onPressed: () => _createCentre(context),
                     ),
-                  ),
-                  icon: const Icon(Icons.manage_accounts_outlined),
-                ),
-              IconButton(
-                tooltip: 'Refresh centres',
-                onPressed: state.isLoadingCentres
-                    ? null
-                    : controller.refreshCentres,
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
-          ),
-          body: AppResponsiveContent(
-            maxWidth: 920,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.md,
-                    AppSpacing.md,
-                    AppSpacing.md,
-                    AppSpacing.sm,
-                  ),
-                  child: Column(
-                    children: [
-                      const DashboardHero(
-                        imageAsset:
-                            'assets/images/dashboard/tutorial-discovery.webp',
-                        title: 'Find your learning community',
-                        subtitle: 'Explore tutorial centres and choose the joining option that works for you.',
-                        height: 180,
+            )
+          : AppResponsiveContent(
+              maxWidth: 900,
+              child: ListView.separated(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                itemCount: user.ownedTutorials.length,
+                separatorBuilder: (_, _) =>
+                    const SizedBox(height: AppSpacing.sm),
+                itemBuilder: (context, index) {
+                  final OwnedTutorial tutorial =
+                      user.ownedTutorials[index];
+
+                  return AppCard(
+                    child: ListTile(
+                      title: Text(tutorial.name),
+                      subtitle: AppStatusBadge(
+                        label: tutorial.status,
+                        tone: tutorial.status == 'active'
+                            ? AppStatusTone.success
+                            : AppStatusTone.neutral,
                       ),
-                      const SizedBox(height: AppSpacing.md),
-                      TextField(
-                        controller: _searchController,
-                        onChanged: (value) => setState(() => _search = value),
-                        textInputAction: TextInputAction.search,
-                        decoration: const InputDecoration(
-                          labelText: 'Search loaded centres',
-                          prefixIcon: Icon(Icons.search),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      DropdownButtonFormField<String>(
-                        initialValue: _policyFilter,
-                        decoration: const InputDecoration(
-                          labelText: 'Joining policy',
-                        ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'all',
-                            child: Text('All policies'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'approval',
-                            child: Text('Owner approval'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'automatic',
-                            child: Text('Automatic admission'),
-                          ),
-                        ],
-                        onChanged: (value) {
-                          if (value != null) {
-                            setState(() => _policyFilter = value);
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                if (state.errorMessage != null && state.centres.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                    ),
-                    child: _ErrorNotice(message: state.errorMessage!),
-                  ),
-                Expanded(
-                  child: state.isLoadingCentres && state.centres.isEmpty
-                      ? const Center(child: CircularProgressIndicator())
-                      : state.centres.isEmpty && state.errorMessage != null
-                      ? AppErrorState(
-                          title: 'Centres could not be loaded',
-                          description: state.errorMessage!,
-                          onRetry: controller.refreshCentres,
-                        )
-                      : centres.isEmpty
-                      ? AppEmptyState(
-                          title: state.centres.isEmpty
-                              ? 'No tutorial centres yet'
-                              : 'No matching centres',
-                          description: state.centres.isEmpty
-                              ? 'Try again later to discover active learning centres.'
-                              : 'Adjust your search or joining-policy filter.',
-                          icon: Icons.school_outlined,
-                        )
-                      : RefreshIndicator(
-                          onRefresh: controller.refreshCentres,
-                          child: ListView.separated(
-                            padding: const EdgeInsets.all(AppSpacing.md),
-                            itemCount:
-                                centres.length + (state.hasMoreCentres ? 1 : 0),
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: AppSpacing.sm),
-                            itemBuilder: (context, index) {
-                              if (index == centres.length) {
-                                return Center(
-                                  child: AppButton(
-                                    label: state.isLoadingCentres
-                                        ? 'Loading'
-                                        : 'Load more centres',
-                                    variant: AppButtonVariant.outlined,
-                                    isLoading: state.isLoadingCentres,
-                                    onPressed: state.isLoadingCentres
-                                        ? null
-                                        : () => controller.loadCentres(
-                                            loadMore: true,
-                                          ),
-                                  ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          PopupMenuButton<String>(
+                            tooltip: 'Centre actions',
+                            onSelected: (value) {
+                              if (value == 'delete') {
+                                _deleteCentre(
+                                  context,
+                                  tutorial.id,
+                                  tutorial.name,
                                 );
                               }
-
-                              final TutorialCentre centre = centres[index];
-                              return _CentreCard(
-                                centre: centre,
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => TutorialCentreDetailsScreen(
-                                      tutorialId: centre.id,
-                                    ),
-                                  ),
-                                ),
-                              );
                             },
+                            itemBuilder: (context) => [
+                              PopupMenuItem<String>(
+                                value: 'delete',
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.delete_outline,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .error,
+                                    ),
+                                    const SizedBox(
+                                      width: AppSpacing.sm,
+                                    ),
+                                    const Text('Delete centre'),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const Icon(Icons.chevron_right),
+                        ],
+                      ),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              TutorialCentreDetailsScreen(
+                            tutorialId: tutorial.id,
                           ),
                         ),
-                ),
-              ],
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
-          ),
-        );
-      },
     );
   }
-}
 
-class _CentreCard extends StatelessWidget {
-  const _CentreCard({required this.centre, required this.onTap});
-
-  final TutorialCentre centre;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-
-    return AppCard(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadii.md),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.sm),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      centre.name,
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                  const Icon(Icons.chevron_right),
-                ],
+  Future<void> _deleteCentre(
+    BuildContext context,
+    int tutorialId,
+    String tutorialName,
+  ) async {
+    final bool confirmed =
+        await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Delete tutorial centre?'),
+            content: Text(
+              '$tutorialName will be removed from your active centres. '
+              'Existing memberships, subscriptions, payments and employment '
+              'records will be retained. A parent centre with branches cannot '
+              'be deleted until those branches are moved or removed.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () =>
+                    Navigator.pop(dialogContext, false),
+                child: const Text('Cancel'),
               ),
-              if (centre.description?.isNotEmpty ?? false) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  centre.description!,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium,
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor:
+                      Theme.of(dialogContext).colorScheme.error,
                 ),
-              ],
-              const SizedBox(height: AppSpacing.sm),
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.xs,
-                children: [
-                  AppStatusBadge(
-                    label: centre.requiresApproval
-                        ? 'Approval required'
-                        : 'Automatic admission',
-                    tone: centre.requiresApproval
-                        ? AppStatusTone.warning
-                        : AppStatusTone.success,
-                    icon: centre.requiresApproval
-                        ? Icons.hourglass_bottom
-                        : Icons.bolt,
-                  ),
-                  if (centre.membersCount != null)
-                    Chip(
-                      avatar: const Icon(Icons.groups_outlined, size: 18),
-                      label: Text('${centre.membersCount} members'),
-                    ),
-                ],
+                onPressed: () =>
+                    Navigator.pop(dialogContext, true),
+                child: const Text('Delete centre'),
               ),
-              if (centre.owner != null) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Managed by ${centre.owner!.name}',
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
             ],
           ),
-        ),
-      ),
-    );
+        ) ??
+        false;
+
+    if (!confirmed || !context.mounted) {
+      return;
+    }
+
+    final controller = TutorialCentreScope.maybeOf(context);
+
+    if (controller == null) {
+      AuthScope.of(context).showNotice(
+        'Tutorial centre management is unavailable.',
+        type: AuthNoticeType.warning,
+      );
+      return;
+    }
+
+    final bool deleted =
+        await controller.deleteCentre(tutorialId);
+
+    if (!context.mounted) {
+      return;
+    }
+
+    if (deleted) {
+      AuthScope.of(context).showNotice(
+        '$tutorialName was deleted. Historical records were retained.',
+        type: AuthNoticeType.success,
+      );
+    } else {
+      final String? message = controller.state.errorMessage;
+
+      AuthScope.of(context).showNotice(
+        message ?? 'The tutorial centre could not be deleted.',
+        type: AuthNoticeType.warning,
+      );
+    }
   }
-}
 
-class _ErrorNotice extends StatelessWidget {
-  const _ErrorNotice({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      liveRegion: true,
-      child: Card(
-        color: Theme.of(context).colorScheme.errorContainer,
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.sm),
-          child: Row(
-            children: [
-              Icon(
-                Icons.error_outline,
-                color: Theme.of(context).colorScheme.onErrorContainer,
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(child: Text(message)),
-            ],
-          ),
-        ),
+  Future<void> _createCentre(BuildContext context) async {
+    final TutorialCentre? created =
+        await Navigator.of(context).push<TutorialCentre>(
+      MaterialPageRoute<TutorialCentre>(
+        builder: (_) => const TutorialCentreFormScreen(),
       ),
     );
+
+    if (created != null && context.mounted) {
+      AuthScope.of(context).showNotice(
+        '${created.name} was created.',
+        type: AuthNoticeType.success,
+      );
+    }
   }
 }

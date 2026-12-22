@@ -2,7 +2,8 @@ import 'package:educational_mobile/design_system/design_system.dart';
 import 'package:educational_mobile/features/auth/data/models/auth_user.dart';
 import 'package:educational_mobile/features/auth/presentation/screens/authenticated_account_screen.dart';
 import 'package:educational_mobile/features/auth/state/auth_scope.dart';
-import 'package:educational_mobile/features/tutorial_centres/presentation/screens/tutorial_centres_screen.dart';
+import 'package:educational_mobile/features/tutorial_centres/presentation/screens/tutorial_centres_screen.dart'
+    hide TutorialOwnerCentresScreen;
 import 'package:educational_mobile/features/tutorial_centres/presentation/screens/tutorial_owner_centres_screen.dart';
 import 'package:educational_mobile/features/recruitment/presentation/screens/profession_jobs_screen.dart';
 import 'package:educational_mobile/features/recruitment/presentation/screens/tutorial_hiring_screen.dart';

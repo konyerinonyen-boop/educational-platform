@@ -8,16 +8,18 @@ import 'package:educational_mobile/features/tutorial_centres/data/models/tutoria
 import 'package:educational_mobile/features/tutorial_centres/data/repositories/tutorial_centre_repository.dart';
 import 'package:educational_mobile/features/tutorial_centres/data/services/tutorial_centre_api_service.dart';
 import 'package:educational_mobile/features/tutorial_centres/state/tutorial_centre_controller.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('TutorialCentreApiService', () {
     test('browses paginated centres with the saved bearer token', () async {
       late http.Request request;
+
       final TutorialCentreApiService service = _service((received) async {
         request = received;
+
         return _jsonResponse(
           _success({
             'tutorials': [
@@ -48,14 +50,17 @@ void main() {
 
     test('loads centre details and sends create and update fields', () async {
       final List<http.Request> requests = [];
+
       final TutorialCentreApiService service = _service((request) async {
         requests.add(request);
+
         if (request.method == 'GET') {
           return _jsonResponse(_success({'tutorial': _centreJson()}));
         }
 
         return _jsonResponse(_success({'tutorial': _centreJson()}));
       });
+
       final Map<String, dynamic> fields = {
         'name': 'Updated Centre',
         'description': 'A focused learning centre.',
@@ -66,7 +71,9 @@ void main() {
       };
 
       await service.details(bearerToken: 'token', tutorialId: 31);
+
       await service.create(bearerToken: 'token', attributes: fields);
+
       await service.update(
         bearerToken: 'token',
         tutorialId: 31,
@@ -78,6 +85,7 @@ void main() {
         'POST',
         'PATCH',
       ]);
+
       expect(requests[0].url.path, '/api/v1/tutorials/31');
       expect(requests[1].url.path, '/api/v1/tutorials');
       expect(jsonDecode(requests[1].body), fields);
@@ -85,10 +93,27 @@ void main() {
       expect(jsonDecode(requests[2].body), fields);
     });
 
+    test('deletes a tutorial centre using DELETE', () async {
+      late http.Request request;
+
+      final TutorialCentreApiService service = _service((received) async {
+        request = received;
+
+        return _jsonResponse(_success({'deleted': true}));
+      });
+
+      await service.delete(bearerToken: 'owner-token', tutorialId: 31);
+
+      expect(request.method, 'DELETE');
+      expect(request.url.path, '/api/v1/tutorials/31');
+      expect(request.headers['authorization'], 'Bearer owner-token');
+    });
+
     test(
       'joining respects server admission status for both policies',
       () async {
         final List<http.Request> requests = [];
+
         final List<Map<String, dynamic>> joinResponses = [
           {
             'membership_id': 70,
@@ -105,9 +130,12 @@ void main() {
             'joined_at': '2026-12-14T12:00:00Z',
           },
         ];
+
         int responseIndex = 0;
+
         final TutorialCentreApiService service = _service((request) async {
           requests.add(request);
+
           return _jsonResponse(_success(joinResponses[responseIndex++]));
         });
 
@@ -115,6 +143,7 @@ void main() {
           bearerToken: 'token',
           tutorialId: 31,
         );
+
         final TutorialMembership active = await service.join(
           bearerToken: 'token',
           tutorialId: 32,
@@ -124,6 +153,7 @@ void main() {
           '/api/v1/tutorials/31/join',
           '/api/v1/tutorials/32/join',
         ]);
+
         expect(pending.status, 'pending');
         expect(active.status, 'active');
         expect(active.joinedAt, isNotNull);
@@ -135,8 +165,10 @@ void main() {
       () async {
         final List<http.Request> requests = [];
         int requestIndex = 0;
+
         final TutorialCentreApiService service = _service((request) async {
           requests.add(request);
+
           if (requestIndex++ == 0) {
             return _jsonResponse(
               _success({
@@ -162,6 +194,7 @@ void main() {
 
           final Map<String, dynamic> sent =
               jsonDecode(request.body) as Map<String, dynamic>;
+
           return _jsonResponse(
             _success({
               'membership_id': 100,
@@ -177,12 +210,14 @@ void main() {
 
         final PaginatedResult<TutorialMembership> page = await service
             .memberships(bearerToken: 'owner-token', tutorialId: 31);
+
         final TutorialMembership approved = await service.reviewMembership(
           bearerToken: 'owner-token',
           tutorialId: 31,
           membershipId: 100,
           status: 'active',
         );
+
         final TutorialMembership rejected = await service.reviewMembership(
           bearerToken: 'owner-token',
           tutorialId: 31,
@@ -191,9 +226,11 @@ void main() {
         );
 
         expect(requests[0].url.path, '/api/v1/tutorials/31/memberships');
+
         expect(page.items.single.userName, 'Student Name');
         expect(requests[1].method, 'PATCH');
         expect(requests[1].url.path, '/api/v1/tutorials/31/memberships/100');
+
         expect(jsonDecode(requests[1].body), {'status': 'active'});
         expect(approved.status, 'active');
         expect(approved.userId, 18);
@@ -250,6 +287,7 @@ void main() {
         expect(controller.state.currentPage, 1);
         expect(controller.state.hasMoreCentres, isFalse);
         expect(controller.state.isLoadingCentres, isFalse);
+
         controller.dispose();
       },
     );
@@ -268,6 +306,7 @@ void main() {
 
       expect(controller.state.errorMessage, contains('access'));
       expect(controller.state.isLoadingCentres, isFalse);
+
       controller.dispose();
     });
 
@@ -287,7 +326,9 @@ void main() {
       await controller.loadCentres();
 
       expect(controller.state.fieldErrors['name'], ['A name is required.']);
+
       expect(controller.state.isLoadingCentres, isFalse);
+
       controller.dispose();
     });
 
@@ -307,9 +348,30 @@ void main() {
         expect(created, isNull);
         expect(controller.state.isSubmitting, isFalse);
         expect(controller.state.errorMessage, isNotNull);
+
         controller.dispose();
       },
     );
+
+    test('deletes a centre and refreshes the owner data', () async {
+      bool refreshed = false;
+
+      final TutorialCentreController controller = TutorialCentreController(
+        _FakeTutorialCentreRepository(),
+        refreshAuthenticatedUser: () async {
+          refreshed = true;
+        },
+      );
+
+      final bool deleted = await controller.deleteCentre(31);
+
+      expect(deleted, isTrue);
+      expect(refreshed, isTrue);
+      expect(controller.state.isSubmitting, isFalse);
+      expect(controller.state.errorMessage, isNull);
+
+      controller.dispose();
+    });
   });
 }
 
@@ -369,6 +431,7 @@ class _FakeTutorialCentreRepository implements TutorialCentreRepository {
   @override
   Future<PaginatedResult<TutorialCentre>> browse({int page = 1}) async {
     _throwError();
+
     return centrePages?[page - 1] ??
         PaginatedResult<TutorialCentre>(
           items: const [],
@@ -392,8 +455,14 @@ class _FakeTutorialCentreRepository implements TutorialCentreRepository {
   }
 
   @override
+  Future<void> delete(int tutorialId) async {
+    _throwError();
+  }
+
+  @override
   Future<TutorialMembership> join(int tutorialId) async {
     _throwError();
+
     return const TutorialMembership(
       id: 8,
       tutorialId: 31,
@@ -408,6 +477,7 @@ class _FakeTutorialCentreRepository implements TutorialCentreRepository {
     int page = 1,
   }) async {
     _throwError();
+
     return const PaginatedResult<TutorialMembership>(
       items: [],
       currentPage: 1,
@@ -424,6 +494,7 @@ class _FakeTutorialCentreRepository implements TutorialCentreRepository {
     required String status,
   }) async {
     _throwError();
+
     return TutorialMembership(
       id: membershipId,
       tutorialId: tutorialId,
